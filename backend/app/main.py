@@ -18,7 +18,7 @@ async def healt_check():
         "application": "CarbuLog API"
     }
 
-@app.get("/healt/database", tags=["Healt"])
+@app.get("/health/database", tags=["Healt"])
 def database_healt(db: Session = Depends(get_db)):
     try:
         result = db.execute(text("SELECT 1;")).scalar_one()
