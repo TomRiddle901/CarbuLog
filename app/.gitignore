@@ -1,1 +1,34 @@
-/build
+
+# Local configuration
+local.properties
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+secrets.properties
+keystore.properties
+
+# Signing keys and certificates
+*.jks
+*.keystore
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Firebase configuration (project-specific)
+google-services.json
+
+# Build outputs
+build/
+.cxx/
+.externalNativeBuild/
+
+# Generated packages
+*.apk
+*.aab
+
+# IDE and local files
+.idea/
+.DS_Store
