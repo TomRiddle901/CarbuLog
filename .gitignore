@@ -2,6 +2,7 @@
 # Android Studio / IntelliJ
 .idea/
 *.iml
+.git/
 
 # Gradle
 .gradle/
