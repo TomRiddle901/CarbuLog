@@ -1,5 +1,5 @@
 from sqlalchemy import ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
@@ -15,3 +15,7 @@ class VeicoloAlimentazione(Base):
         ForeignKey("alimentazione.id_alimentazione"),
         primary_key=True
     )
+
+    veicolo = relationship("Veicolo")
+
+    alimentazione = relationship("Alimentazione")
