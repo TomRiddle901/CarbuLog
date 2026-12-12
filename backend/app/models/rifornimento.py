@@ -21,7 +21,7 @@ class Rifornimento(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "completamento IN ('COMPLETO', 'PARZIALE', 'NON_SPECIFICATO)",
+            "completamento IN ('COMPLETO', 'PARZIALE', 'NON_SPECIFICATO')",
             name="ck_rifornimento_completamento"
         ),
         CheckConstraint(
@@ -60,7 +60,7 @@ class Rifornimento(Base):
         nullable=False
     )
 
-    importo_totale: Mapped[int] = mapped_column(
+    importo_totale: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
         nullable=False
     )
