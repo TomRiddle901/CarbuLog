@@ -220,6 +220,8 @@ Questa struttura permette di associare più tipologie di alimentazione allo stes
 
 Ogni veicolo deve avere almeno una tipologia di alimentazione associata.
 
+Il valore `ELETTRICO` identifica convenzionalmente l'alimentazione elettrica. Il backend utilizza questo valore per applicare le regole specifiche delle ricariche elettriche, tra cui la validazione del campo tipo_ricarica nell'entità RIFORNIMENTO.
+
 ### 2.6 RIFORNIMENTO
 
 Contiene le informazioni relative ai rifornimenti di carburante e alle ricariche elettriche.
@@ -604,13 +606,13 @@ Oltre ai vincoli dichiarati sulle singole colonne, il backend dovrà verificare 
 10. L'eliminazione di una condivisione non deve comportare l'eliminazione dei dati del veicolo.
 11. Un nuovo invito successivo alla scadenza dei 30 giorni deve creare una nuova riga di CONDIVISIONE, inizialmente `IN_ATTESA`.
 12. Le operazioni di un collaboratore devono rispettare i permessi assegnati.
-11. Un rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
-12. La quantità deve rispettare le regole previste per la tipologia di alimentazione.
-13. Il campo `tipo_ricarica` deve essere utilizzato esclusivamente per le ricariche elettriche.
-14. Gli importi e le quantità non devono assumere valori negativi.
-15. Il chilometraggio deve essere coerente con i dati registrati.
-16. Una spesa deve essere associata a una categoria esistente.
-17. Le relazioni tra le tabelle devono rispettare i vincoli di integrità referenziale.
+13. Un rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
+14. La quantità deve rispettare le regole previste per la tipologia di alimentazione.
+15. Il campo `tipo_ricarica` deve essere utilizzato esclusivamente per le ricariche elettriche.
+16. Gli importi e le quantità non devono assumere valori negativi.
+17. Il chilometraggio deve essere coerente con i dati registrati.
+18. Una spesa deve essere associata a una categoria esistente.
+19. Le relazioni tra le tabelle devono rispettare i vincoli di integrità referenziale.
 
 I controlli relativi alle autorizzazioni e alle condizioni dipendenti da più attributi vengono implementati nel backend. Non è sufficiente affidarsi ai soli vincoli delle colonne del database.
 
