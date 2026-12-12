@@ -1,0 +1,48 @@
+from datetime import date
+from sqlalchemy import Date, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.base import Base
+
+class Promemoria(Base):
+    __tablename__ = "promemoria"
+
+    id_promemoria: Mapped[int] = mapped_column(
+        primary_key=True,
+        autoincrement=True
+    )
+
+    veicolo_id: Mapped[int] = mapped_column(
+        ForeignKey("veicolo.id_veicolo"),
+        nullable=False
+    )
+
+    utente_id: Mapped[int] = mapped_column(
+        ForeignKey("utente.id_utente"),
+        nullable=False
+    )
+
+    titolo: Mapped[str] = mapped_column(
+        String,
+        nullable=False
+    )
+
+    descrizione: Mapped[str] = mapped_column(
+        String,
+        nullable=False
+    )
+
+    data_scandenza: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True
+    )
+
+    chilometraggio_scadenza: Mapped[date | None] = mapped_column(
+        Integer,
+        nullable=True
+    )
+
+    stato: Mapped[str] = mapped_column(
+        String,
+        nullable=False
+    )
