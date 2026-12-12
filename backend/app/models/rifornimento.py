@@ -32,6 +32,18 @@ class Rifornimento(Base):
             "tipo_ricarica IS NULL OR tipo_ricarica IN ('CASA', 'COLONNINA')",
             name="ck_rifornimento_tipo_ricarica"
         ),
+        CheckConstraint(
+            "importo_totale >= 0",
+            name="ck_rifornimento_importo_non_negativo"
+        ),
+        CheckConstraint(
+            "quantita IS NULL OR quantita >= 0",
+            name="ck_rifornimento_quantita_non_negativa"
+        ),
+        CheckConstraint(
+            "prezzo_unitario IS NULL OR prezzo_unitario >= 0",
+            name="ck_rifornimento_prezzo_unitario_non_negativo"
+        )
     )
 
     id_rifornimento: Mapped[int] = mapped_column(
