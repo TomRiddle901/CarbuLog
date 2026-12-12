@@ -22,7 +22,7 @@ class Rifornimento(Base):
     __table_args__ = (
         CheckConstraint(
             "completamento IN ('COMPLETO', 'PARZIALE', 'NON_SPECIFICATO)",
-            name="ck_rifornimento_metodo_pagamento"
+            name="ck_rifornimento_completamento"
         ),
         CheckConstraint(
             "metodo_pagamento IS NULL OR metodo_pagamento IN "
