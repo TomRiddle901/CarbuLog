@@ -32,7 +32,7 @@ class Promemoria(Base):
         nullable=False
     )
 
-    data_scandenza: Mapped[date | None] = mapped_column(
+    data_scadenza: Mapped[date | None] = mapped_column(
         Date,
         nullable=True
     )
