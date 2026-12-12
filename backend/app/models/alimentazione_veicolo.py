@@ -1,0 +1,17 @@
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.base import Base
+
+class VeicoloAlimentazione(Base):
+    __tablename__ = "veicolo_alimentazione"
+
+    veicolo_id: Mapped[int] = mapped_column(
+        ForeignKey("veicolo.id_veicolo"),
+        primary_key=True
+    )
+
+    alimentazione_id: Mapped[int] = mapped_column(
+        ForeignKey("alimentazione.id_alimentazione"),
+        primary_key=True
+    )
