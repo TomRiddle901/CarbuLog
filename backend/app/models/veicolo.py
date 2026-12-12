@@ -1,7 +1,5 @@
 from datetime import datetime
-from xmlrpc.client import DateTime
-
-from sqlalchemy import Date, ForeignKey, Integer, String, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
