@@ -92,6 +92,8 @@ Non è previsto il ruolo LETTORE.
 
 Il proprietario del veicolo non viene inserito tra i collaboratori, poiché dispone già dei permessi completi attraverso la proprietà del veicolo.
 
+La coppia di attributi `utente_id` e `veicolo_id` deve essere soggetta a un vincolo `UNIQUE` composto. Il vincolo vale per tutte le righe presenti, indipendentemente dal valore di `stato`: può quindi esistere una sola condivisione per la stessa coppia finché la riga non viene eliminata dopo la scadenza dei 30 giorni.
+
 **Permessi del proprietario:**
 
 - Visualizzare il veicolo, i rifornimenti e le statistiche.
@@ -115,34 +117,35 @@ La revoca di una collaborazione deve impedire immediatamente all'utente interess
 
 #### 2.3.1 Ciclo di vita della condivisione
 
-Una collaborazione può trovarsi in due condizioni principali: attiva oppure revocata.
+Il campo `stato` ammette esclusivamente i seguenti valori:
 
-**Collaborazione attiva**
+- `IN_ATTESA`: il proprietario ha inviato un invito, che non è ancora stato accettato.
+- `ATTIVA`: l'utente ha accettato l'invito e dispone dell'accesso al veicolo secondo i permessi del ruolo COLLABORATORE.
+- `REVOCATA`: il proprietario ha revocato la collaborazione e l'accesso al veicolo è bloccato immediatamente.
 
-L'utente dispone dell'accesso al veicolo secondo i permessi previsti dal ruolo COLLABORATORE.
+**Transizioni previste**
 
-**Revoca della collaborazione**
+- La creazione di un invito genera una riga con stato `IN_ATTESA`.
+- L'accettazione dell'invito porta lo stato a `ATTIVA`.
+- La revoca di una collaborazione attiva porta lo stato a `REVOCATA` e valorizza `data_fine` con la data e l'ora della revoca.
+- Una collaborazione `REVOCATA` può tornare `ATTIVA` soltanto entro 30 giorni dalla revoca, su iniziativa del proprietario.
+- Dopo la scadenza dei 30 giorni, la riga viene eliminata e non può più essere ripristinata.
 
-Quando il proprietario revoca una collaborazione:
-
-- L'accesso al veicolo viene bloccato immediatamente.
-- La riga esistente nella tabella CONDIVISIONE non viene eliminata.
-- Il campo `stato` viene aggiornato per indicare la revoca.
-- Il campo `data_fine` registra la data e l'ora della revoca.
+Non è previsto uno stato `RIFIUTATA`. Le regole di annullamento e di eventuale scadenza degli inviti ancora `IN_ATTESA` restano da definire.
 
 **Periodo di ripristino di 30 giorni**
 
-Dalla data di revoca decorre un periodo di 30 giorni durante il quale il proprietario può ripristinare la collaborazione.
+Dalla data e ora della revoca decorre un periodo di 30 giorni durante il quale il proprietario può ripristinare la collaborazione.
 
-Se il proprietario decide di ripristinare l'utente entro questo periodo:
+Il ripristino:
 
-- Viene riutilizzata la stessa riga della tabella CONDIVISIONE.
-- Non viene creata una nuova riga.
-- Lo stato della collaborazione viene riportato ad attivo.
-- `data_fine` viene azzerato (`NULL`).
-- `data_inizio` viene aggiornata alla data e all'ora del ripristino.
+- Riutilizza la stessa riga della tabella CONDIVISIONE.
+- Non crea una nuova riga.
+- Imposta `stato` a `ATTIVA`.
+- Azzera `data_fine`, impostandola a `NULL`.
+- Aggiorna `data_inizio` alla data e all'ora del ripristino.
 
-Il ripristino restituisce all'utente i permessi previsti dal ruolo COLLABORATORE.
+In questo modo `data_inizio` e `data_fine` descrivono il periodo di collaborazione corrente. Le date dei periodi precedenti non vengono conservate: non è previsto uno storico delle attivazioni e delle revoche.
 
 **Scadenza dei 30 giorni**
 
@@ -152,15 +155,16 @@ Se la collaborazione non viene ripristinata entro 30 giorni dalla revoca:
 - L'eliminazione riguarda esclusivamente la relazione di condivisione.
 - Nessun dato relativo al veicolo viene eliminato.
 
-Il backend dovrà eseguire automaticamente la pulizia delle condivisioni scadute.
+Il backend dovrà eseguire automaticamente la pulizia delle condivisioni scadute tramite un processo periodico, la cui tecnologia sarà definita in fase di implementazione.
 
 **Nuovo invito dopo la scadenza**
 
-Se il proprietario vuole invitare nuovamente lo stesso utente dopo la scadenza dei 30 giorni:
+Se il proprietario vuole invitare nuovamente lo stesso utente dopo l'eliminazione della riga:
 
 - Viene creata una nuova riga nella tabella CONDIVISIONE.
 - Viene assegnato nuovamente il ruolo COLLABORATORE.
-- Viene registrata una nuova data di inizio.
+- Lo stato iniziale è `IN_ATTESA`.
+- Viene registrata una nuova `data_inizio`. Il significato temporale preciso di questo campo per gli inviti ancora `IN_ATTESA` dovrà essere chiarito prima della definizione del modello ORM.
 
 **Conservazione dei dati**
 
@@ -181,10 +185,11 @@ La cancellazione di una condivisione è distinta dalla cancellazione di un accou
 **Vincoli relativi alle condivisioni**
 
 - Un utente non può essere contemporaneamente proprietario e collaboratore dello stesso veicolo.
-- Non devono esistere più collaborazioni attive per la stessa coppia utente-veicolo.
-- Una collaborazione revocata può essere ripristinata soltanto entro il periodo di 30 giorni.
-- Dopo la scadenza, un eventuale nuovo invito deve creare una nuova riga.
-- L'eliminazione automatica deve riguardare esclusivamente le condivisioni scadute.
+- Deve esistere al massimo una riga CONDIVISIONE per ogni coppia `utente_id` e `veicolo_id`, indipendentemente dallo stato.
+- Il vincolo di unicità comprende quindi gli inviti `IN_ATTESA`, le collaborazioni `ATTIVA` e le collaborazioni `REVOCATA` ancora conservate.
+- Una collaborazione `REVOCATA` può essere ripristinata soltanto entro 30 giorni, riutilizzando la stessa riga.
+- Dopo l'eliminazione della riga scaduta, un eventuale nuovo invito può creare una nuova riga per la stessa coppia utente-veicolo.
+- L'eliminazione automatica deve riguardare esclusivamente le condivisioni revocate da oltre 30 giorni.
 
 ### 2.4 ALIMENTAZIONE
 
@@ -590,13 +595,15 @@ Oltre ai vincoli dichiarati sulle singole colonne, il backend dovrà verificare 
 1. Un veicolo deve essere associato a un proprietario esistente.
 2. Un veicolo deve avere almeno un'alimentazione.
 3. Un utente non può essere proprietario e collaboratore dello stesso veicolo.
-4. Non devono esistere più collaborazioni attive per la stessa coppia utente-veicolo.
-5. Le collaborazioni revocate devono impedire immediatamente ulteriori operazioni sul veicolo.
-6. Una collaborazione revocata può essere ripristinata entro 30 giorni utilizzando la stessa riga.
-7. Le condivisioni non ripristinate entro 30 giorni devono essere eliminate automaticamente.
-8. L'eliminazione di una condivisione non deve comportare l'eliminazione dei dati del veicolo.
-9. Un nuovo invito successivo alla scadenza dei 30 giorni deve creare una nuova riga di CONDIVISIONE.
-10. Le operazioni di un collaboratore devono rispettare i permessi assegnati.
+4. Deve esistere al massimo una riga CONDIVISIONE per ogni coppia `utente_id` e `veicolo_id`, indipendentemente dallo stato.
+5. Il campo `stato` di CONDIVISIONE deve ammettere esclusivamente `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
+6. L'accettazione di un invito porta la condivisione da `IN_ATTESA` ad `ATTIVA`.
+7. La revoca porta la condivisione ad `REVOCATA` e blocca immediatamente ulteriori operazioni sul veicolo.
+8. Una collaborazione `REVOCATA` può essere ripristinata entro 30 giorni utilizzando la stessa riga; il ripristino imposta `stato` ad `ATTIVA`, `data_inizio` alla data del ripristino e `data_fine` a `NULL`.
+9. Le condivisioni `REVOCATA` non ripristinate entro 30 giorni devono essere eliminate automaticamente.
+10. L'eliminazione di una condivisione non deve comportare l'eliminazione dei dati del veicolo.
+11. Un nuovo invito successivo alla scadenza dei 30 giorni deve creare una nuova riga di CONDIVISIONE, inizialmente `IN_ATTESA`.
+12. Le operazioni di un collaboratore devono rispettare i permessi assegnati.
 11. Un rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
 12. La quantità deve rispettare le regole previste per la tipologia di alimentazione.
 13. Il campo `tipo_ricarica` deve essere utilizzato esclusivamente per le ricariche elettriche.
@@ -622,9 +629,12 @@ Le seguenti decisioni sono state adottate durante la progettazione:
 - È previsto esclusivamente il ruolo COLLABORATORE.
 - Il proprietario mantiene tutti i permessi sul proprio veicolo.
 - Il backend è responsabile dei controlli di autorizzazione.
-- La revoca di una collaborazione blocca immediatamente l'accesso al veicolo.
+- Gli stati ammessi per una condivisione sono `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
+- L'accettazione di un invito porta la condivisione da `IN_ATTESA` ad `ATTIVA`.
+- La revoca di una collaborazione blocca immediatamente l'accesso al veicolo e imposta lo stato `REVOCATA`.
 - Una collaborazione revocata può essere ripristinata entro 30 giorni.
-- Il ripristino riutilizza la stessa riga della tabella CONDIVISIONE.
+- Il ripristino riutilizza la stessa riga della tabella CONDIVISIONE, aggiorna `data_inizio` e azzera `data_fine`.
+- È previsto un vincolo di unicità sulla coppia `utente_id` e `veicolo_id`, valido per tutti gli stati della condivisione.
 - Dopo 30 giorni senza ripristino, la riga della condivisione viene eliminata definitivamente.
 - Un nuovo invito successivo alla scadenza crea una nuova riga.
 - L'eliminazione della condivisione non elimina i dati registrati sul veicolo.
@@ -642,9 +652,9 @@ Le seguenti decisioni sono state adottate durante la progettazione:
 
 Alcuni dettagli dovranno essere stabiliti prima della realizzazione definitiva dei modelli ORM e delle migrazioni:
 
-- Valori testuali definitivi e transizioni dello stato di una condivisione.
-- Implementazione del controllo di unicità delle condivisioni attive.
-- Modalità tecnica di esecuzione del processo automatico di eliminazione delle condivisioni scadute.
+- Significato di `data_inizio` per una condivisione ancora `IN_ATTESA`.
+- Regole di annullamento e di eventuale scadenza degli inviti ancora `IN_ATTESA`.
+- Modalità tecnica di esecuzione del processo automatico di eliminazione delle condivisioni `REVOCATA` da oltre 30 giorni.
 - Valori ammessi per le tipologie di alimentazione e relative unità di misura.
 - Regole di gestione delle categorie di spesa.
 - Precisione numerica degli importi e dei costi di SPESA e MANUTENZIONE.
@@ -666,7 +676,7 @@ La procedura prevista sarà:
 2. Definizione delle chiavi primarie e delle chiavi esterne.
 3. Definizione delle relazioni tra i modelli.
 4. Definizione dei vincoli di integrità.
-5. Implementazione delle regole di autorizzazione e del ciclo di vita delle condivisioni.
+5. Implementazione delle regole di autorizzazione, dei tre stati della condivisione e delle relative transizioni.
 6. Configurazione del processo periodico di eliminazione delle condivisioni scadute.
 7. Configurazione di Alembic per il rilevamento dei modelli.
 8. Generazione e verifica della prima migrazione.
