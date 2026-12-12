@@ -27,9 +27,9 @@ class Promemoria(Base):
         nullable=False
     )
 
-    descrizione: Mapped[str] = mapped_column(
+    descrizione: Mapped[str | None] = mapped_column(
         String,
-        nullable=False
+        nullable=True
     )
 
     data_scadenza: Mapped[date | None] = mapped_column(
@@ -37,7 +37,7 @@ class Promemoria(Base):
         nullable=True
     )
 
-    chilometraggio_scadenza: Mapped[date | None] = mapped_column(
+    chilometraggio_scadenza: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True
     )
