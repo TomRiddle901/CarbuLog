@@ -1,0 +1,59 @@
+from datetime import datetime
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+    func
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.base import Base
+
+class Condivisione(Base):
+    __tablename__ = "condivisione"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "utente_id",
+            "veicolo_id",
+            name="uq_condivisione_utente_veicolo"
+        ),
+    )
+
+    id_condivisione: Mapped[int] = mapped_column(
+        primary_key= True,
+        autoincrement= True
+    )
+
+    utente_id: Mapped[int] = mapped_column(
+        ForeignKey("utente.id_utente"),
+        nullable= False
+    )
+
+    veicolo_id: Mapped[int] = mapped_column(
+        ForeignKey("veicolo.id_veicolo"),
+        nullable=False
+    )
+
+    ruolo: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+        default="COLLABORATORE"
+    )
+
+    stato: Mapped[str] = mapped_column(
+        String,
+        nullable=False
+    )
+
+    data_inizio: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False
+    )
+
+    data_fine: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True
+    )
