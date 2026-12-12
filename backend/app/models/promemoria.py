@@ -1,6 +1,6 @@
 from datetime import date
 from sqlalchemy import Date, ForeignKey, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
@@ -46,3 +46,7 @@ class Promemoria(Base):
         String,
         nullable=False
     )
+
+    veicolo = relationship("Veicolo")
+
+    utente = relationship("Utente")
