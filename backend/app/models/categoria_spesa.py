@@ -1,7 +1,9 @@
-from sqlalchemy import ForeignKey, Integer, String
+
+from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
+
 
 class CategoriaSpesa(Base):
     __tablename__ = "categoria_spesa"
@@ -21,17 +23,18 @@ class CategoriaSpesa(Base):
         nullable=False
     )
 
-    descrizione: Mapped[str] = mapped_column(
+    descrizione: Mapped[str | None] = mapped_column(
         String,
-        nullable=False
+        nullable=True
     )
 
-    categoria_padre: Mapped[str | None] = mapped_column(
-        String,
-        nullable=False
+    categoria_padre: Mapped["CategoriaSpesa | None"] = relationship(
+        "CategoriaSpesa",
+        remote_side="CategoriaSpesa.id_categoria",
+        back_populates="sottocategorie"
     )
 
-    sottocategorie = relationship(
+    sottocategorie: Mapped[list["CategoriaSpesa"]] = relationship(
         "CategoriaSpesa",
         back_populates="categoria_padre"
     )
