@@ -1,7 +1,7 @@
 # Modello dei dati – CarbuLog
 
 **Percorso:** `backend/docs/database/data-model.md`  
-**Stato:** Progettazione  
+**Stato:** Progettazione e implementazione ORM in corso  
 **Database previsto:** MariaDB  
 **ORM:** SQLAlchemy 2  
 **Gestione delle migrazioni:** Alembic
@@ -46,6 +46,8 @@ La password non viene mai memorizzata in chiaro. Nel database viene conservato e
 
 L'indirizzo email deve essere univoco.
 
+Il campo `data_creazione` viene valorizzato automaticamente dal database mediante un valore predefinito temporale (`CURRENT_TIMESTAMP`).
+
 ### 2.2 VEICOLO
 
 Contiene i dati dei veicoli registrati dagli utenti.
@@ -69,6 +71,8 @@ Un veicolo deve avere un proprietario e almeno un tipo di alimentazione associat
 I dati relativi a targa, anno e chilometraggio sono facoltativi.
 
 Il proprietario non viene registrato nella tabella CONDIVISIONE: il suo ruolo deriva direttamente dalla relazione tra VEICOLO e UTENTE.
+
+Il campo `data_creazione` viene valorizzato automaticamente dal database mediante un valore predefinito temporale (`CURRENT_TIMESTAMP`).
 
 ### 2.3 CONDIVISIONE
 
@@ -164,7 +168,7 @@ Se il proprietario vuole invitare nuovamente lo stesso utente dopo l'eliminazion
 - Viene creata una nuova riga nella tabella CONDIVISIONE.
 - Viene assegnato nuovamente il ruolo COLLABORATORE.
 - Lo stato iniziale è `IN_ATTESA`.
-- Viene registrata una nuova `data_inizio`. Il significato temporale preciso di questo campo per gli inviti ancora `IN_ATTESA` dovrà essere chiarito prima della definizione del modello ORM.
+- Viene registrata una nuova `data_inizio`. Il significato temporale preciso di questo campo per gli inviti ancora `IN_ATTESA` dovrà essere chiarito prima della definizione definitiva del modello ORM.
 
 **Conservazione dei dati**
 
@@ -205,6 +209,8 @@ Questa tabella permette di gestire differenti tipologie di alimentazione senza d
 
 L'unità di misura predefinita viene utilizzata come riferimento per la quantità registrata nei rifornimenti.
 
+Il valore `ELETTRICO` identifica convenzionalmente l'alimentazione elettrica. Questo valore viene utilizzato dal backend per distinguere le ricariche elettriche dai rifornimenti di carburante e applicare le relative regole di validazione.
+
 ### 2.5 VEICOLO_ALIMENTAZIONE
 
 Tabella di collegamento che realizza la relazione molti-a-molti tra VEICOLO e ALIMENTAZIONE.
@@ -218,9 +224,7 @@ La chiave primaria è composta da entrambi gli attributi.
 
 Questa struttura permette di associare più tipologie di alimentazione allo stesso veicolo.
 
-Ogni veicolo deve avere almeno una tipologia di alimentazione associata.
-
-Il valore `ELETTRICO` identifica convenzionalmente l'alimentazione elettrica. Il backend utilizza questo valore per applicare le regole specifiche delle ricariche elettriche, tra cui la validazione del campo tipo_ricarica nell'entità RIFORNIMENTO.
+Ogni veicolo deve avere almeno una tipologia di alimentazione associata. Questa condizione deve essere garantita dal backend, poiché la sola presenza della tabella di collegamento non assicura automaticamente che ogni veicolo abbia almeno una riga associata.
 
 ### 2.6 RIFORNIMENTO
 
@@ -238,7 +242,7 @@ Contiene le informazioni relative ai rifornimenti di carburante e alle ricariche
 | unita_misura | VARCHAR | Condizionale | Unità di misura della quantità |
 | prezzo_unitario | DECIMAL(12,4) | NULL | Prezzo per unità |
 | chilometraggio | INT | NOT NULL | Chilometraggio del veicolo |
-| km_ultimo_rifornimento | DECIMAL(12, 3) | NULL | Chilometraggio del precedente rifornimento |
+| km_ultimo_rifornimento | DECIMAL(12,3) | NULL | Chilometraggio del precedente rifornimento |
 | completamento | VARCHAR | NOT NULL | Stato del rifornimento o della ricarica |
 | metodo_pagamento | VARCHAR | NULL | Metodo di pagamento |
 | distributore | VARCHAR | NULL | Distributore o operatore |
@@ -262,11 +266,12 @@ La quantità e il prezzo unitario sono gestiti in modo condizionale:
 
 Le precisioni numeriche concordate sono:
 
-| Campo | Precisione |
-|---|---|
-| Quantità | 3 cifre decimali |
-| Prezzo unitario | 4 cifre decimali |
-| Importo totale | 2 cifre decimali |
+| Campo | Tipo | Precisione |
+|---|---|---|
+| Quantità | DECIMAL(12,3) | 3 cifre decimali |
+| Prezzo unitario | DECIMAL(12,4) | 4 cifre decimali |
+| Importo totale | DECIMAL(12,2) | 2 cifre decimali |
+| Chilometraggio precedente | DECIMAL(12,3) | 3 cifre decimali |
 
 Quando quantità e prezzo unitario sono disponibili, l'applicazione può proporre il calcolo:
 
@@ -323,6 +328,10 @@ I valori previsti sono:
 
 Per i rifornimenti non elettrici questo attributo non deve essere valorizzato.
 
+Il backend verifica la coerenza tra `tipo_alimentazione` e `tipo_ricarica`, utilizzando il valore convenzionale `ELETTRICO` presente nella tabella ALIMENTAZIONE.
+
+Il vincolo CHECK presente nel modello ORM controlla i valori ammessi (`CASA` e `COLONNINA`) oppure `NULL`. Non può verificare autonomamente il contenuto di un'altra tabella; il controllo relativo alla tipologia di alimentazione viene quindi eseguito dal backend.
+
 #### 2.6.6 Distributore e posizione
 
 Il nome del distributore o dell'operatore è facoltativo.
@@ -343,8 +352,12 @@ Non viene mantenuto uno storico dettagliato delle modifiche ai rifornimenti.
 
 Il database conserva soltanto:
 
-- `created_at`: data di creazione del record.
+- `created_at`: data di creazione del record, valorizzata automaticamente dal database mediante `CURRENT_TIMESTAMP`.
 - `updated_at`: data dell'ultima modifica.
+
+Nel modello ORM SQLAlchemy, `updated_at` utilizza un valore predefinito temporale generato dal database e un'opzione `onupdate=func.now()`.
+
+L'opzione `onupdate` viene applicata da SQLAlchemy quando il record viene modificato attraverso l'ORM. Non costituisce un trigger automatico MariaDB e non garantisce l'aggiornamento del campo in caso di modifiche effettuate direttamente sul database o tramite altri strumenti.
 
 Non viene implementata una tabella AUDIT_LOG.
 
@@ -381,7 +394,9 @@ Contiene le spese sostenute per i veicoli.
 
 Ogni spesa è associata a un veicolo, a un utente e a una categoria.
 
-I vincoli relativi alla precisione dell'importo e ai permessi di registrazione e modifica dovranno essere definiti in fase di progettazione applicativa.
+L'importo viene memorizzato con due cifre decimali, adeguate alla registrazione degli importi in euro.
+
+I controlli relativi ai valori ammessi per l'importo e ai permessi di registrazione e modifica dovranno essere definiti e applicati durante l'implementazione.
 
 ### 2.9 MANUTENZIONE
 
@@ -396,10 +411,12 @@ Contiene gli interventi di manutenzione effettuati sui veicoli.
 | descrizione | VARCHAR | NOT NULL | Descrizione dell'intervento |
 | data_intervento | DATE | NOT NULL | Data dell'intervento |
 | chilometraggio | INT | NULL | Chilometraggio al momento dell'intervento |
-| costo | DECIMAL(12, 2) | NULL | Costo dell'intervento |
+| costo | DECIMAL(12,2) | NULL | Costo dell'intervento |
 | prossima_scadenza | DATE | NULL | Data della prossima scadenza |
 
 Questa entità consente di registrare gli interventi di manutenzione associati a ciascun veicolo.
+
+Il costo viene memorizzato con due cifre decimali.
 
 La gestione delle scadenze basate sul chilometraggio, oltre che sulla data, dovrà essere approfondita in una fase successiva.
 
@@ -421,8 +438,6 @@ Contiene i promemoria associati ai veicoli.
 Un promemoria può essere associato a una scadenza temporale oppure a un chilometraggio.
 
 I valori ammessi per `stato` e le regole di gestione dei promemoria dovranno essere definiti in fase di progettazione applicativa.
-
----
 
 ## 3. Relazioni tra le entità
 
@@ -450,8 +465,6 @@ Le relazioni principali del database sono:
 La relazione tra UTENTE e VEICOLO per la condivisione è di tipo molti-a-molti ed è realizzata attraverso la tabella CONDIVISIONE.
 
 La relazione tra VEICOLO e ALIMENTAZIONE è anch'essa di tipo molti-a-molti ed è realizzata attraverso VEICOLO_ALIMENTAZIONE.
-
----
 
 ## 4. Diagramma ER
 
@@ -588,8 +601,6 @@ erDiagram
 
 Il ciclo di vita delle condivisioni, descritto nella sezione 2.3.1, è gestito attraverso gli attributi `stato`, `data_inizio` e `data_fine`. Non richiede l'introduzione di nuove entità o relazioni nel diagramma ER.
 
----
-
 ## 5. Vincoli di integrità e controlli applicativi
 
 Oltre ai vincoli dichiarati sulle singole colonne, il backend dovrà verificare le seguenti condizioni:
@@ -616,11 +627,11 @@ Oltre ai vincoli dichiarati sulle singole colonne, il backend dovrà verificare 
 
 I controlli relativi alle autorizzazioni e alle condizioni dipendenti da più attributi vengono implementati nel backend. Non è sufficiente affidarsi ai soli vincoli delle colonne del database.
 
+I controlli sui valori numerici, compreso il divieto di importi e quantità negativi, dovranno essere verificati e implementati attraverso opportuni vincoli del database e validazioni applicative. La loro presenza effettiva nei modelli ORM deve essere verificata prima della generazione della migrazione.
+
 L'eliminazione automatica delle condivisioni scadute dovrà essere eseguita da un processo periodico del backend, che individua le righe revocate da oltre 30 giorni e le elimina.
 
 L'eliminazione deve interessare esclusivamente la riga della tabella CONDIVISIONE. Non deve propagarsi alle registrazioni associate al veicolo.
-
----
 
 ## 6. Decisioni progettuali
 
@@ -641,14 +652,14 @@ Le seguenti decisioni sono state adottate durante la progettazione:
 - Un nuovo invito successivo alla scadenza crea una nuova riga.
 - L'eliminazione della condivisione non elimina i dati registrati sul veicolo.
 - Le tipologie di alimentazione sono gestite attraverso una tabella dedicata.
+- Il valore convenzionale `ELETTRICO` identifica l'alimentazione elettrica.
 - Un veicolo può utilizzare più tipologie di alimentazione.
 - RIFORNIMENTO gestisce sia i rifornimenti tradizionali sia le ricariche elettriche.
 - L'importo totale rappresenta sempre il valore effettivamente pagato.
 - Non viene mantenuto uno storico dettagliato delle modifiche ai rifornimenti.
 - Non viene utilizzata una tabella AUDIT_LOG.
 - Non vengono memorizzate coordinate GPS o fotografie dei rifornimenti.
-
----
+- Gli importi di SPESA e MANUTENZIONE vengono memorizzati con due cifre decimali.
 
 ## 7. Aspetti ancora da definire
 
@@ -659,14 +670,13 @@ Alcuni dettagli dovranno essere stabiliti prima della realizzazione definitiva d
 - Modalità tecnica di esecuzione del processo automatico di eliminazione delle condivisioni `REVOCATA` da oltre 30 giorni.
 - Valori ammessi per le tipologie di alimentazione e relative unità di misura.
 - Regole di gestione delle categorie di spesa.
-- Precisione numerica degli importi e dei costi di SPESA e MANUTENZIONE.
 - Valori ammessi per lo stato dei promemoria.
 - Gestione delle scadenze basate su data e chilometraggio.
 - Regole di aggiornamento del chilometraggio del veicolo.
+- Vincoli definitivi per impedire importi e quantità negativi.
+- Regole di cancellazione delle entità collegate tramite chiavi esterne (`ON DELETE`).
 
 Questi aspetti non devono essere considerati già definiti soltanto perché alcune colonne sono presenti nel diagramma ER.
-
----
 
 ## 8. Implementazione futura
 
