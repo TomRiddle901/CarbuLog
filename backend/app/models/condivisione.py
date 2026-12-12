@@ -7,7 +7,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
@@ -57,3 +57,7 @@ class Condivisione(Base):
         DateTime,
         nullable=True
     )
+
+    utente = relationship("Utente")
+
+    veicolo = relationship("Veicolo")
