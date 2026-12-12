@@ -1,0 +1,574 @@
+# Modello dei dati – CarbuLog
+
+**Percorso:** `backend/docs/database/data-model.md`  
+**Stato:** Progettazione  
+**Database previsto:** MariaDB  
+**ORM:** SQLAlchemy 2  
+**Gestione delle migrazioni:** Alembic
+
+---
+
+## 1. Introduzione
+
+Questo documento descrive il modello dei dati dell'applicazione CarbuLog.
+
+Il modello definisce le entità principali, i relativi attributi, le relazioni tra le tabelle e i vincoli necessari per garantire la coerenza delle informazioni.
+
+Il database è progettato per gestire:
+
+- Gli account degli utenti.
+- I veicoli registrati dagli utenti.
+- La condivisione dei veicoli con altri utenti.
+- I diversi tipi di alimentazione dei veicoli.
+- I rifornimenti e le ricariche.
+- Le spese relative ai veicoli.
+- Le categorie delle spese.
+- Gli interventi di manutenzione.
+- I promemoria.
+
+L'applicazione Android non comunica direttamente con MariaDB. Tutte le operazioni sul database vengono gestite dal backend attraverso API REST.
+
+## 2. Entità del database
+
+### 2.1 UTENTE
+
+Contiene le informazioni degli utenti registrati a CarbuLog.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_utente | INT | PK | Identificativo univoco dell'utente |
+| nome | VARCHAR | NOT NULL | Nome dell'utente |
+| email | VARCHAR | UNIQUE, NOT NULL | Indirizzo email |
+| password_hash | VARCHAR | NOT NULL | Hash della password |
+| data_creazione | DATETIME | NOT NULL | Data di creazione dell'account |
+
+La password non viene mai memorizzata in chiaro. Nel database viene conservato esclusivamente il relativo hash, generato utilizzando un algoritmo sicuro.
+
+L'indirizzo email deve essere univoco.
+
+### 2.2 VEICOLO
+
+Contiene i dati dei veicoli registrati dagli utenti.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_veicolo | INT | PK | Identificativo univoco del veicolo |
+| proprietario_id | INT | FK, NOT NULL | Utente proprietario |
+| nome_personalizzato | VARCHAR | NOT NULL | Nome assegnato al veicolo |
+| marca | VARCHAR | NOT NULL | Marca del veicolo |
+| modello | VARCHAR | NOT NULL | Modello del veicolo |
+| targa | VARCHAR | NULL | Targa del veicolo |
+| anno | INT | NULL | Anno di immatricolazione |
+| chilometraggio | INT | NULL | Chilometraggio attuale |
+| data_creazione | DATETIME | NOT NULL | Data di registrazione del veicolo |
+
+Il proprietario viene identificato attraverso `proprietario_id`.
+
+Un veicolo deve avere un proprietario e almeno un tipo di alimentazione associato.
+
+I dati relativi a targa, anno e chilometraggio sono facoltativi.
+
+Il proprietario non viene registrato nella tabella CONDIVISIONE: il suo ruolo deriva direttamente dalla relazione tra VEICOLO e UTENTE.
+
+### 2.3 CONDIVISIONE
+
+Gestisce la condivisione dei veicoli tra utenti.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_condivisione | INT | PK | Identificativo della condivisione |
+| utente_id | INT | FK, NOT NULL | Utente che riceve la condivisione |
+| veicolo_id | INT | FK, NOT NULL | Veicolo condiviso |
+| ruolo | VARCHAR | NOT NULL | Ruolo assegnato |
+| stato | VARCHAR | NOT NULL | Stato della condivisione |
+| data_inizio | DATETIME | NOT NULL | Inizio della condivisione |
+| data_fine | DATETIME | NULL | Fine della condivisione |
+
+Il sistema prevede un solo ruolo di condivisione:
+
+- `COLLABORATORE`
+
+Non è previsto il ruolo LETTORE.
+
+Il proprietario del veicolo non viene inserito tra i collaboratori, poiché dispone già dei permessi completi attraverso la proprietà del veicolo.
+
+**Permessi del proprietario:**
+
+- Visualizzare il veicolo, i rifornimenti e le statistiche.
+- Inserire, modificare ed eliminare qualsiasi rifornimento.
+- Modificare i dati del veicolo.
+- Eliminare il veicolo.
+- Invitare collaboratori.
+- Revocare le collaborazioni.
+
+**Permessi del collaboratore:**
+
+- Visualizzare il veicolo, i rifornimenti e le statistiche.
+- Inserire nuovi rifornimenti.
+- Modificare esclusivamente i propri rifornimenti.
+
+Il collaboratore non può eliminare rifornimenti, modificare i dati del veicolo, eliminare il veicolo, invitare altri utenti o revocare collaborazioni.
+
+I controlli dei permessi vengono applicati dal backend.
+
+La revoca di una collaborazione deve impedire immediatamente all'utente interessato di eseguire ulteriori operazioni sul veicolo condiviso.
+
+I valori ammessi per `stato` e le relative transizioni dovranno essere definiti prima dell'implementazione.
+
+### 2.4 ALIMENTAZIONE
+
+Contiene le tipologie di alimentazione supportate dall'applicazione.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_alimentazione | INT | PK | Identificativo dell'alimentazione |
+| nome | VARCHAR | UNIQUE, NOT NULL | Nome dell'alimentazione |
+| unita_predefinita | VARCHAR | NOT NULL | Unità di misura predefinita |
+
+Questa tabella permette di gestire differenti tipologie di alimentazione senza dover modificare la struttura del database per ogni nuova tipologia.
+
+L'unità di misura predefinita viene utilizzata come riferimento per la quantità registrata nei rifornimenti.
+
+### 2.5 VEICOLO_ALIMENTAZIONE
+
+Tabella di collegamento che realizza la relazione molti-a-molti tra VEICOLO e ALIMENTAZIONE.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| veicolo_id | INT | PK, FK | Identificativo del veicolo |
+| alimentazione_id | INT | PK, FK | Identificativo dell'alimentazione |
+
+La chiave primaria è composta da entrambi gli attributi.
+
+Questa struttura permette di associare più tipologie di alimentazione allo stesso veicolo.
+
+Ogni veicolo deve avere almeno una tipologia di alimentazione associata.
+
+### 2.6 RIFORNIMENTO
+
+Contiene le informazioni relative ai rifornimenti di carburante e alle ricariche elettriche.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_rifornimento | INT | PK | Identificativo del rifornimento |
+| veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
+| created_by | INT | FK, NOT NULL | Utente che ha registrato il rifornimento |
+| data_ora | DATETIME | NOT NULL | Data e ora dell'operazione |
+| tipo_alimentazione | INT | FK, NOT NULL | Tipologia di alimentazione |
+| importo_totale | DECIMAL(12,2) | NOT NULL | Importo effettivamente pagato |
+| quantita | DECIMAL(12,3) | Condizionale | Quantità acquistata o erogata |
+| unita_misura | VARCHAR | Condizionale | Unità di misura della quantità |
+| prezzo_unitario | DECIMAL(12,4) | NULL | Prezzo per unità |
+| chilometraggio | INT | NOT NULL | Chilometraggio del veicolo |
+| km_ultimo_rifornimento | DECIMAL | NULL | Chilometraggio del precedente rifornimento |
+| completamento | VARCHAR | NOT NULL | Stato del rifornimento o della ricarica |
+| metodo_pagamento | VARCHAR | NULL | Metodo di pagamento |
+| distributore | VARCHAR | NULL | Distributore o operatore |
+| indirizzo | VARCHAR | NULL | Indirizzo del luogo dell'operazione |
+| identificativo_colonnina | VARCHAR | NULL | Identificativo della colonnina |
+| tipo_ricarica | VARCHAR | Solo elettrico | Tipologia di ricarica |
+| note | TEXT | NULL | Annotazioni aggiuntive |
+| created_at | DATETIME | NOT NULL | Data di creazione del record |
+| updated_at | DATETIME | NOT NULL | Data dell'ultima modifica |
+
+#### 2.6.1 Importo e quantità
+
+`importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre registrato.
+
+La quantità e il prezzo unitario sono gestiti in modo condizionale:
+
+- Per i carburanti tradizionali, la quantità è obbligatoria.
+- Per l'energia elettrica, la quantità in kWh è facoltativa.
+- Il prezzo unitario è facoltativo.
+- È possibile registrare una ricarica elettrica indicando soltanto l'importo totale.
+
+Le precisioni numeriche concordate sono:
+
+| Campo | Precisione |
+|---|---|
+| Quantità | 3 cifre decimali |
+| Prezzo unitario | 4 cifre decimali |
+| Importo totale | 2 cifre decimali |
+
+Quando quantità e prezzo unitario sono disponibili, l'applicazione può proporre il calcolo:
+
+`importo = quantità × prezzo unitario`
+
+Il risultato deve rimanere modificabile dall'utente.
+
+Il calcolo non deve essere considerato obbligatorio, perché il prezzo effettivamente pagato può comprendere componenti aggiuntive, tariffe fisse o altre condizioni.
+
+#### 2.6.2 Chilometraggio
+
+Il chilometraggio del veicolo al momento dell'operazione è obbligatorio.
+
+Il chilometraggio del precedente rifornimento è facoltativo.
+
+L'applicazione può calcolare la distanza percorsa:
+
+`km percorsi = chilometraggio attuale − km precedente`
+
+Il risultato del calcolo può essere modificato dall'utente.
+
+Al primo rifornimento non è necessario indicare il chilometraggio precedente.
+
+I controlli di coerenza tra i chilometraggi saranno applicati dal backend. La gestione delle eventuali correzioni di valori precedenti dovrà essere definita separatamente.
+
+#### 2.6.3 Stato di completamento
+
+Il campo `completamento` ammette i seguenti valori:
+
+- `COMPLETO`
+- `PARZIALE`
+- `NON_SPECIFICATO`
+
+Lo stato è comune sia ai rifornimenti di carburante sia alle ricariche elettriche.
+
+#### 2.6.4 Metodo di pagamento
+
+Il campo `metodo_pagamento` è facoltativo e può assumere i seguenti valori:
+
+- `CONTANTI`
+- `CARTA`
+- `APP`
+- `ALTRO`
+- `NON_SPECIFICATO`
+
+#### 2.6.5 Tipologia di ricarica elettrica
+
+Il campo `tipo_ricarica` viene utilizzato esclusivamente per i veicoli elettrici.
+
+I valori previsti sono:
+
+- `CASA`
+- `COLONNINA`
+
+Per i rifornimenti non elettrici questo attributo non deve essere valorizzato.
+
+#### 2.6.6 Distributore e posizione
+
+Il nome del distributore o dell'operatore è facoltativo.
+
+Non è prevista una rubrica nazionale contenente tutti i distributori. L'applicazione potrà utilizzare i nomi già inseriti per fornire suggerimenti durante la compilazione.
+
+L'indirizzo è facoltativo.
+
+Non è prevista la memorizzazione delle coordinate GPS del rifornimento.
+
+#### 2.6.7 Identificativo della colonnina
+
+L'identificativo della colonnina è facoltativo e viene utilizzato quando disponibile, soprattutto per le ricariche elettriche presso infrastrutture pubbliche.
+
+#### 2.6.8 Gestione delle modifiche
+
+Non viene mantenuto uno storico dettagliato delle modifiche ai rifornimenti.
+
+Il database conserva soltanto:
+
+- `created_at`: data di creazione del record.
+- `updated_at`: data dell'ultima modifica.
+
+Non viene implementata una tabella AUDIT_LOG.
+
+### 2.7 CATEGORIA_SPESA
+
+Contiene le categorie utilizzate per classificare le spese dei veicoli.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_categoria | INT | PK | Identificativo della categoria |
+| categoria_padre_id | INT | FK, NULL | Categoria superiore |
+| nome | VARCHAR | NOT NULL | Nome della categoria |
+| descrizione | VARCHAR | NULL | Descrizione della categoria |
+
+La relazione ricorsiva tramite `categoria_padre_id` permette di creare una struttura gerarchica.
+
+Una categoria può essere una categoria principale oppure una sottocategoria di un'altra categoria.
+
+Le regole relative alla profondità massima della gerarchia e all'univocità dei nomi devono essere definite in fase di implementazione.
+
+### 2.8 SPESA
+
+Contiene le spese sostenute per i veicoli.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_spesa | INT | PK | Identificativo della spesa |
+| veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
+| utente_id | INT | FK, NOT NULL | Utente che registra la spesa |
+| categoria_id | INT | FK, NOT NULL | Categoria della spesa |
+| importo | DECIMAL | NOT NULL | Importo della spesa |
+| data_spesa | DATE | NOT NULL | Data della spesa |
+| descrizione | VARCHAR | NOT NULL | Descrizione della spesa |
+
+Ogni spesa è associata a un veicolo, a un utente e a una categoria.
+
+I vincoli relativi alla precisione dell'importo e ai permessi di registrazione e modifica dovranno essere definiti in fase di progettazione applicativa.
+
+### 2.9 MANUTENZIONE
+
+Contiene gli interventi di manutenzione effettuati sui veicoli.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_manutenzione | INT | PK | Identificativo della manutenzione |
+| veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
+| utente_id | INT | FK, NOT NULL | Utente che registra l'intervento |
+| tipo | VARCHAR | NOT NULL | Tipologia dell'intervento |
+| descrizione | VARCHAR | NOT NULL | Descrizione dell'intervento |
+| data_intervento | DATE | NOT NULL | Data dell'intervento |
+| chilometraggio | INT | NULL | Chilometraggio al momento dell'intervento |
+| costo | DECIMAL | NULL | Costo dell'intervento |
+| prossima_scadenza | DATE | NULL | Data della prossima scadenza |
+
+Questa entità consente di registrare gli interventi di manutenzione associati a ciascun veicolo.
+
+La gestione delle scadenze basate sul chilometraggio, oltre che sulla data, dovrà essere approfondita in una fase successiva.
+
+### 2.10 PROMEMORIA
+
+Contiene i promemoria associati ai veicoli.
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| id_promemoria | INT | PK | Identificativo del promemoria |
+| veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
+| utente_id | INT | FK, NOT NULL | Utente che crea il promemoria |
+| titolo | VARCHAR | NOT NULL | Titolo del promemoria |
+| descrizione | VARCHAR | NULL | Descrizione |
+| data_scadenza | DATE | NULL | Scadenza basata sulla data |
+| chilometraggio_scadenza | INT | NULL | Scadenza basata sul chilometraggio |
+| stato | VARCHAR | NOT NULL | Stato del promemoria |
+
+Un promemoria può essere associato a una scadenza temporale oppure a un chilometraggio.
+
+I valori ammessi per `stato` e le regole di gestione dei promemoria dovranno essere definiti in fase di progettazione applicativa.
+
+---
+
+## 3. Relazioni tra le entità
+
+Le relazioni principali del database sono:
+
+| Entità principale | Entità correlata | Cardinalità | Descrizione |
+|---|---|---|---|
+| UTENTE | VEICOLO | 1:N | Un utente può possedere più veicoli |
+| UTENTE | CONDIVISIONE | 1:N | Un utente può ricevere più condivisioni |
+| VEICOLO | CONDIVISIONE | 1:N | Un veicolo può essere condiviso con più utenti |
+| VEICOLO | VEICOLO_ALIMENTAZIONE | 1:N | Un veicolo può utilizzare più alimentazioni |
+| ALIMENTAZIONE | VEICOLO_ALIMENTAZIONE | 1:N | Un'alimentazione può essere associata a più veicoli |
+| VEICOLO | RIFORNIMENTO | 1:N | Un veicolo può avere più rifornimenti |
+| UTENTE | RIFORNIMENTO | 1:N | Un utente può registrare più rifornimenti |
+| ALIMENTAZIONE | RIFORNIMENTO | 1:N | Un'alimentazione può identificare più rifornimenti |
+| VEICOLO | SPESA | 1:N | Un veicolo può avere più spese |
+| UTENTE | SPESA | 1:N | Un utente può registrare più spese |
+| CATEGORIA_SPESA | SPESA | 1:N | Una categoria può classificare più spese |
+| CATEGORIA_SPESA | CATEGORIA_SPESA | 1:N | Una categoria può contenere più sottocategorie |
+| VEICOLO | MANUTENZIONE | 1:N | Un veicolo può avere più interventi |
+| UTENTE | MANUTENZIONE | 1:N | Un utente può registrare più interventi |
+| VEICOLO | PROMEMORIA | 1:N | Un veicolo può avere più promemoria |
+| UTENTE | PROMEMORIA | 1:N | Un utente può creare più promemoria |
+
+La relazione tra UTENTE e VEICOLO per la condivisione è di tipo molti-a-molti ed è realizzata attraverso la tabella CONDIVISIONE.
+
+La relazione tra VEICOLO e ALIMENTAZIONE è anch'essa di tipo molti-a-molti ed è realizzata attraverso VEICOLO_ALIMENTAZIONE.
+
+## 4. Diagramma ER
+
+Il seguente diagramma rappresenta il modello aggiornato, senza il ruolo LETTORE e senza l'entità AUDIT_LOG.
+
+```mermaid
+erDiagram
+    UTENTE {
+        int id_utente PK
+        string nome
+        string email UK
+        string password_hash
+        datetime data_creazione
+    }
+
+    VEICOLO {
+        int id_veicolo PK
+        int proprietario_id FK
+        string nome_personalizzato
+        string marca
+        string modello
+        string targa "NULL"
+        int anno "NULL"
+        int chilometraggio "NULL"
+        datetime data_creazione
+    }
+
+    CONDIVISIONE {
+        int id_condivisione PK
+        int utente_id FK
+        int veicolo_id FK
+        string ruolo "COLLABORATORE"
+        string stato
+        datetime data_inizio
+        datetime data_fine "NULL"
+    }
+
+    ALIMENTAZIONE {
+        int id_alimentazione PK
+        string nome UK
+        string unita_predefinita
+    }
+
+    VEICOLO_ALIMENTAZIONE {
+        int veicolo_id PK, FK
+        int alimentazione_id PK, FK
+    }
+
+    RIFORNIMENTO {
+        int id_rifornimento PK
+        int veicolo_id FK
+        int created_by FK
+        datetime data_ora
+        int tipo_alimentazione FK
+        decimal importo_totale
+        decimal quantita "Condizionale"
+        string unita_misura "Condizionale"
+        decimal prezzo_unitario "NULL"
+        int chilometraggio
+        decimal km_ultimo_rifornimento "NULL"
+        string completamento
+        string metodo_pagamento "NULL"
+        string distributore "NULL"
+        string indirizzo "NULL"
+        string identificativo_colonnina "NULL"
+        string tipo_ricarica "Solo elettrico"
+        text note "NULL"
+        datetime created_at
+        datetime updated_at
+    }
+
+    CATEGORIA_SPESA {
+        int id_categoria PK
+        int categoria_padre_id FK
+        string nome
+        string descrizione
+    }
+
+    SPESA {
+        int id_spesa PK
+        int veicolo_id FK
+        int utente_id FK
+        int categoria_id FK
+        decimal importo
+        date data_spesa
+        string descrizione
+    }
+
+    MANUTENZIONE {
+        int id_manutenzione PK
+        int veicolo_id FK
+        int utente_id FK
+        string tipo
+        string descrizione
+        date data_intervento
+        int chilometraggio
+        decimal costo
+        date prossima_scadenza
+    }
+
+    PROMEMORIA {
+        int id_promemoria PK
+        int veicolo_id FK
+        int utente_id FK
+        string titolo
+        string descrizione
+        date data_scadenza
+        int chilometraggio_scadenza
+        string stato
+    }
+
+    UTENTE ||--o{ VEICOLO : Possiede
+    UTENTE ||--o{ CONDIVISIONE : Riceve
+    VEICOLO ||--o{ CONDIVISIONE : Condivide
+
+    VEICOLO ||--|{ VEICOLO_ALIMENTAZIONE : Utilizza
+    ALIMENTAZIONE ||--o{ VEICOLO_ALIMENTAZIONE : Definisce
+
+    VEICOLO ||--o{ RIFORNIMENTO : Riceve
+    UTENTE ||--o{ RIFORNIMENTO : Inserisce
+    ALIMENTAZIONE ||--o{ RIFORNIMENTO : Identifica
+
+    VEICOLO ||--o{ SPESA : Sostiene
+    UTENTE ||--o{ SPESA : Registra
+    CATEGORIA_SPESA ||--o{ SPESA : Classifica
+    CATEGORIA_SPESA o|--o{ CATEGORIA_SPESA : Gerarchia
+
+    VEICOLO ||--o{ MANUTENZIONE : Richiede
+    UTENTE ||--o{ MANUTENZIONE : Registra
+
+    VEICOLO ||--o{ PROMEMORIA : Riguarda
+    UTENTE ||--o{ PROMEMORIA : Crea
+```
+
+## 5. Vincoli di integrità e controlli applicativi
+
+Oltre ai vincoli dichiarati sulle singole colonne, il backend dovrà verificare le seguenti condizioni:
+
+1. Un veicolo deve essere associato a un proprietario esistente.
+2. Un veicolo deve avere almeno un'alimentazione.
+3. Un utente non può essere proprietario e collaboratore dello stesso veicolo.
+4. Le operazioni di un collaboratore devono rispettare i permessi assegnati.
+5. Un rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
+6. La quantità deve rispettare le regole previste per la tipologia di alimentazione.
+7. Il campo `tipo_ricarica` deve essere utilizzato esclusivamente per le ricariche elettriche.
+8. Gli importi e le quantità non devono assumere valori negativi.
+9. Il chilometraggio deve essere coerente con i dati registrati.
+10. Una spesa deve essere associata a una categoria esistente.
+11. Le relazioni tra le tabelle devono rispettare i vincoli di integrità referenziale.
+
+I controlli relativi alle autorizzazioni e alle condizioni dipendenti da più attributi vengono implementati nel backend. Non è sufficiente affidarsi ai soli vincoli delle colonne del database.
+
+## 6. Decisioni progettuali
+
+Le seguenti decisioni sono state adottate durante la progettazione:
+
+- Il proprietario di un veicolo viene identificato direttamente tramite `proprietario_id`.
+- La condivisione dei veicoli viene gestita tramite la tabella CONDIVISIONE.
+- È previsto esclusivamente il ruolo COLLABORATORE.
+- Il proprietario mantiene tutti i permessi sul proprio veicolo.
+- Il backend è responsabile dei controlli di autorizzazione.
+- Le tipologie di alimentazione sono gestite attraverso una tabella dedicata.
+- Un veicolo può utilizzare più tipologie di alimentazione.
+- RIFORNIMENTO gestisce sia i rifornimenti tradizionali sia le ricariche elettriche.
+- L'importo totale rappresenta sempre il valore effettivamente pagato.
+- Non viene mantenuto uno storico dettagliato delle modifiche ai rifornimenti.
+- Non viene utilizzata una tabella AUDIT_LOG.
+- Non vengono memorizzate coordinate GPS o fotografie dei rifornimenti.
+
+## 7. Aspetti ancora da definire
+
+Alcuni dettagli dovranno essere stabiliti prima della realizzazione definitiva dei modelli ORM e delle migrazioni:
+
+- Valori ammessi e transizioni dello stato di una condivisione.
+- Regole di unicità delle condivisioni attive.
+- Valori ammessi per le tipologie di alimentazione e relative unità di misura.
+- Regole di gestione delle categorie di spesa.
+- Precisione numerica degli importi e dei costi di SPESA e MANUTENZIONE.
+- Valori ammessi per lo stato dei promemoria.
+- Gestione delle scadenze basate su data e chilometraggio.
+- Regole di aggiornamento del chilometraggio del veicolo.
+
+Questi aspetti non devono essere considerati già definiti soltanto perché alcune colonne sono presenti nel diagramma ER.
+
+## 8. Implementazione futura
+
+Il modello descritto costituisce la base per la realizzazione delle classi ORM tramite SQLAlchemy 2.
+
+La procedura prevista sarà:
+
+1. Creazione delle classi ORM corrispondenti alle entità.
+2. Definizione delle chiavi primarie e delle chiavi esterne.
+3. Definizione delle relazioni tra i modelli.
+4. Definizione dei vincoli di integrità.
+5. Configurazione di Alembic per il rilevamento dei modelli.
+6. Generazione e verifica della prima migrazione.
+7. Applicazione della migrazione al database MariaDB.
+8. Verifica delle tabelle e dei vincoli creati.
+
+Le migrazioni dovranno essere generate soltanto dopo aver completato e verificato il modello dei dati.
