@@ -86,7 +86,7 @@ class Rifornimento(Base):
     )
 
     km_ultimo_rifornimento: Mapped[Decimal | None] = mapped_column(
-        Decimal(12, 3),
+        Numeric(12, 3),
         nullable=True
     )
 
