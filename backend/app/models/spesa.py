@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import Date, ForeignKey, Numeric, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
@@ -34,7 +34,7 @@ class Spesa(Base):
         nullable=False
     )
 
-    data_spesa: Mapped[datetime] = mapped_column(
+    data_spesa: Mapped[date] = mapped_column(
         Date,
         nullable=False
     )
@@ -43,3 +43,9 @@ class Spesa(Base):
         String,
         nullable=False
     )
+
+    veicolo = relationship("Veicolo")
+
+    utente = relationship("Utente")
+
+    categoria = relationship("CategoriaSpesa")
