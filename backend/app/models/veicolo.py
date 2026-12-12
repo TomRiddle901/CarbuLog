@@ -1,0 +1,58 @@
+from datetime import datetime
+from xmlrpc.client import DateTime
+
+from sqlalchemy import Date, ForeignKey, Integer, String, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database.base import Base
+
+class Veicolo(Base):
+    __tablename__ = "veicolo"
+
+    id_veicolo: Mapped[int] = mapped_column(
+        primary_key= True,
+        autoincrement= True
+    )
+
+    proprietario_id: Mapped[str] = mapped_column(
+        String,
+        nullable= False
+    )
+
+    nome_personalizzato: Mapped[str] = mapped_column(
+        String,
+        nullable= False
+    )
+
+    marca: Mapped[str] = mapped_column(
+        String,
+        nullable= False
+    )
+
+    modello: Mapped[str] = mapped_column(
+        String,
+        nullable= False
+    )
+
+    targa: Mapped[str | None] = mapped_column(
+        String,
+        nullable= True
+    )
+
+    anno: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable= True
+    )
+
+    chilometraggio: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable= True
+    )
+
+    data_creazione: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable= False,
+        server_default=func.now()
+    )
+
+    proprietario = relationship("Utente")
