@@ -12,9 +12,9 @@ class Veicolo(Base):
         autoincrement= True
     )
 
-    proprietario_id: Mapped[str] = mapped_column(
-        String,
-        nullable= False
+    proprietario_id: Mapped[int] = mapped_column(
+        ForeignKey("utente.id_utente"),
+        nullable=False
     )
 
     nome_personalizzato: Mapped[str] = mapped_column(
