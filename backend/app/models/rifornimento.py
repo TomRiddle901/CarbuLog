@@ -1,0 +1,139 @@
+from datetime import datetime
+from decimal import Decimal
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    func
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.base import Base
+from app.models.veicolo import Veicolo
+
+
+class Rifornimento(Base):
+    __tablename__ = "rifornimento"
+
+    __table_args__ = (
+        CheckConstraint(
+            "completamento IN ('COMPLETO', 'PARZIALE', 'NON_SPECIFICATO)",
+            name="ck_rifornimento_metodo_pagamento"
+        ),
+        CheckConstraint(
+            "metodo_pagamento IS NULL OR metodo_pagamento IN "
+            "('CONTANTI', 'CARTA', 'APP', 'ALTRO', 'NON_SPECIFICATO')",
+            name="ck_rifornimento_metodo_pagamento"
+        ),
+        CheckConstraint(
+            "tipo_ricarica IS NULL OR tipo_ricarica IN ('CASA', 'COLONNINA')",
+            name="ck_rifornimento_tipo_ricarica"
+        ),
+    )
+
+    id_rifornimento: Mapped[int] = mapped_column(
+        primary_key=True,
+        autoincrement=True
+    )
+
+    veicolo_id: Mapped[int] = mapped_column(
+        ForeignKey("veicolo.id_veicolo"),
+        nullable=False
+    )
+
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("utente.id_utente"),
+        nullable=False
+    )
+
+    data_ora: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False
+    )
+
+    tipo_alimentazione: Mapped[int] = mapped_column(
+        ForeignKey("alimentazione.id_alimentazione"),
+        nullable=False
+    )
+
+    importo_totale: Mapped[int] = mapped_column(
+        Numeric(12, 2),
+        nullable=False
+    )
+
+    quantita: Mapped[int] = mapped_column(
+        Numeric(12, 3),
+        nullable=False
+    )
+
+    unita_misura: Mapped[str | None] = mapped_column(
+        String,
+        nullable=True
+    )
+
+    prezzo_unitario: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 4),
+        nullable=True
+    )
+
+    chilometraggio: Mapped[int] = mapped_column(
+        Numeric(12, 3),
+        nullable=False
+    )
+
+    km_ultimo_rifornimento: Mapped[Decimal | None] = mapped_column(
+        Decimal(12, 3),
+        nullable=True
+    )
+
+    completamento: Mapped[str] = mapped_column(
+        String,
+        nullable=False
+    )
+
+    metodo_pagamento: Mapped[str | None] = mapped_column(
+        String,
+        nullable=True
+    )
+
+    distributore: Mapped[str | None] = mapped_column(
+        String,
+        nullable=True
+    )
+
+    indirizzo: Mapped[str | None] = mapped_column(
+        String,
+        nullable=True
+    )
+
+    identificativo_colonnina: Mapped[str | None] = mapped_column(
+        String,
+        nullable=True
+    )
+
+    tipo_ricarica: Mapped[str | None] = mapped_column(
+        String,
+        nullable=True
+    )
+
+    note: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=func.now()
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now()
+    )
