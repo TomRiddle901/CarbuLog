@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date
 from decimal import Decimal
 from sqlalchemy import Date, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
@@ -33,7 +33,7 @@ class Manutenzione(Base):
         nullable=False
     )
 
-    data_intervento: Mapped[datetime] = mapped_column(
+    data_intervento: Mapped[date] = mapped_column(
         Date,
         nullable=False
     )
@@ -48,7 +48,7 @@ class Manutenzione(Base):
         nullable=True
     )
 
-    prossima_scadenza: Mapped[datetime | None] = mapped_column(
+    prossima_scadenza: Mapped[date | None] = mapped_column(
         Date,
         nullable=True
     )
