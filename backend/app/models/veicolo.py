@@ -53,4 +53,7 @@ class Veicolo(Base):
         server_default=func.now()
     )
 
-    proprietario = relationship("Utente")
+    proprietario: Mapped["Utente"] = relationship(
+        "Utente",
+        back_populates="veicoli"
+    )
