@@ -1,5 +1,6 @@
 from datetime import datetime
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -20,6 +21,14 @@ class Condivisione(Base):
             "veicolo_id",
             name="uq_condivisione_utente_veicolo"
         ),
+        CheckConstraint(
+            "ruolo = 'COLLABORATORE",
+            name="ck_condivisione_ruolo"
+        ),
+        CheckConstraint(
+            "stato IN ('ATTESA', 'ATTIVA', 'REVOCATA')",
+            name="ck_condivisione_stato"
+        )
     )
 
     id_condivisione: Mapped[int] = mapped_column(
