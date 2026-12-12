@@ -81,8 +81,8 @@ Gestisce la condivisione dei veicoli tra utenti.
 | veicolo_id | INT | FK, NOT NULL | Veicolo condiviso |
 | ruolo | VARCHAR | NOT NULL | Ruolo assegnato |
 | stato | VARCHAR | NOT NULL | Stato della condivisione |
-| data_inizio | DATETIME | NOT NULL | Inizio della condivisione |
-| data_fine | DATETIME | NULL | Fine della condivisione |
+| data_inizio | DATETIME | NOT NULL | Data di inizio della collaborazione |
+| data_fine | DATETIME | NULL | Data di revoca della collaborazione |
 
 Il sistema prevede un solo ruolo di condivisione:
 
@@ -113,7 +113,78 @@ I controlli dei permessi vengono applicati dal backend.
 
 La revoca di una collaborazione deve impedire immediatamente all'utente interessato di eseguire ulteriori operazioni sul veicolo condiviso.
 
-I valori ammessi per `stato` e le relative transizioni dovranno essere definiti prima dell'implementazione.
+#### 2.3.1 Ciclo di vita della condivisione
+
+Una collaborazione può trovarsi in due condizioni principali: attiva oppure revocata.
+
+**Collaborazione attiva**
+
+L'utente dispone dell'accesso al veicolo secondo i permessi previsti dal ruolo COLLABORATORE.
+
+**Revoca della collaborazione**
+
+Quando il proprietario revoca una collaborazione:
+
+- L'accesso al veicolo viene bloccato immediatamente.
+- La riga esistente nella tabella CONDIVISIONE non viene eliminata.
+- Il campo `stato` viene aggiornato per indicare la revoca.
+- Il campo `data_fine` registra la data e l'ora della revoca.
+
+**Periodo di ripristino di 30 giorni**
+
+Dalla data di revoca decorre un periodo di 30 giorni durante il quale il proprietario può ripristinare la collaborazione.
+
+Se il proprietario decide di ripristinare l'utente entro questo periodo:
+
+- Viene riutilizzata la stessa riga della tabella CONDIVISIONE.
+- Non viene creata una nuova riga.
+- Lo stato della collaborazione viene riportato ad attivo.
+- `data_fine` viene azzerato (`NULL`).
+- `data_inizio` viene aggiornata alla data e all'ora del ripristino.
+
+Il ripristino restituisce all'utente i permessi previsti dal ruolo COLLABORATORE.
+
+**Scadenza dei 30 giorni**
+
+Se la collaborazione non viene ripristinata entro 30 giorni dalla revoca:
+
+- La riga corrispondente nella tabella CONDIVISIONE viene eliminata definitivamente.
+- L'eliminazione riguarda esclusivamente la relazione di condivisione.
+- Nessun dato relativo al veicolo viene eliminato.
+
+Il backend dovrà eseguire automaticamente la pulizia delle condivisioni scadute.
+
+**Nuovo invito dopo la scadenza**
+
+Se il proprietario vuole invitare nuovamente lo stesso utente dopo la scadenza dei 30 giorni:
+
+- Viene creata una nuova riga nella tabella CONDIVISIONE.
+- Viene assegnato nuovamente il ruolo COLLABORATORE.
+- Viene registrata una nuova data di inizio.
+
+**Conservazione dei dati**
+
+La revoca e la successiva eliminazione di una condivisione non comportano l'eliminazione dei dati registrati sul veicolo.
+
+Rimangono invariati:
+
+- I rifornimenti e le ricariche.
+- Le spese.
+- Gli interventi di manutenzione.
+- I promemoria.
+- Le statistiche del veicolo.
+
+I dati rimangono associati al veicolo e continuano a essere disponibili al proprietario e agli altri utenti che dispongono di un'autorizzazione valida.
+
+La cancellazione di una condivisione è distinta dalla cancellazione di un account utente. Quest'ultima richiede una gestione separata.
+
+**Vincoli relativi alle condivisioni**
+
+- Un utente non può essere contemporaneamente proprietario e collaboratore dello stesso veicolo.
+- Non devono esistere più collaborazioni attive per la stessa coppia utente-veicolo.
+- Una collaborazione revocata può essere ripristinata soltanto entro il periodo di 30 giorni.
+- Dopo la scadenza, un eventuale nuovo invito deve creare una nuova riga.
+- L'eliminazione automatica deve riguardare esclusivamente le condivisioni scadute.
 
 ### 2.4 ALIMENTAZIONE
 
@@ -154,7 +225,7 @@ Contiene le informazioni relative ai rifornimenti di carburante e alle ricariche
 | veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
 | created_by | INT | FK, NOT NULL | Utente che ha registrato il rifornimento |
 | data_ora | DATETIME | NOT NULL | Data e ora dell'operazione |
-| tipo_alimentazione | INT | FK, NOT NULL | Tipologia di alimentazione |
+| tipo_alimentazione | INT | FK, NOT NULL | Identificativo della tipologia di alimentazione |
 | importo_totale | DECIMAL(12,2) | NOT NULL | Importo effettivamente pagato |
 | quantita | DECIMAL(12,3) | Condizionale | Quantità acquistata o erogata |
 | unita_misura | VARCHAR | Condizionale | Unità di misura della quantità |
@@ -373,6 +444,8 @@ La relazione tra UTENTE e VEICOLO per la condivisione è di tipo molti-a-molti e
 
 La relazione tra VEICOLO e ALIMENTAZIONE è anch'essa di tipo molti-a-molti ed è realizzata attraverso VEICOLO_ALIMENTAZIONE.
 
+---
+
 ## 4. Diagramma ER
 
 Il seguente diagramma rappresenta il modello aggiornato, senza il ruolo LETTORE e senza l'entità AUDIT_LOG.
@@ -506,6 +579,10 @@ erDiagram
     UTENTE ||--o{ PROMEMORIA : Crea
 ```
 
+Il ciclo di vita delle condivisioni, descritto nella sezione 2.3.1, è gestito attraverso gli attributi `stato`, `data_inizio` e `data_fine`. Non richiede l'introduzione di nuove entità o relazioni nel diagramma ER.
+
+---
+
 ## 5. Vincoli di integrità e controlli applicativi
 
 Oltre ai vincoli dichiarati sulle singole colonne, il backend dovrà verificare le seguenti condizioni:
@@ -513,16 +590,28 @@ Oltre ai vincoli dichiarati sulle singole colonne, il backend dovrà verificare 
 1. Un veicolo deve essere associato a un proprietario esistente.
 2. Un veicolo deve avere almeno un'alimentazione.
 3. Un utente non può essere proprietario e collaboratore dello stesso veicolo.
-4. Le operazioni di un collaboratore devono rispettare i permessi assegnati.
-5. Un rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
-6. La quantità deve rispettare le regole previste per la tipologia di alimentazione.
-7. Il campo `tipo_ricarica` deve essere utilizzato esclusivamente per le ricariche elettriche.
-8. Gli importi e le quantità non devono assumere valori negativi.
-9. Il chilometraggio deve essere coerente con i dati registrati.
-10. Una spesa deve essere associata a una categoria esistente.
-11. Le relazioni tra le tabelle devono rispettare i vincoli di integrità referenziale.
+4. Non devono esistere più collaborazioni attive per la stessa coppia utente-veicolo.
+5. Le collaborazioni revocate devono impedire immediatamente ulteriori operazioni sul veicolo.
+6. Una collaborazione revocata può essere ripristinata entro 30 giorni utilizzando la stessa riga.
+7. Le condivisioni non ripristinate entro 30 giorni devono essere eliminate automaticamente.
+8. L'eliminazione di una condivisione non deve comportare l'eliminazione dei dati del veicolo.
+9. Un nuovo invito successivo alla scadenza dei 30 giorni deve creare una nuova riga di CONDIVISIONE.
+10. Le operazioni di un collaboratore devono rispettare i permessi assegnati.
+11. Un rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
+12. La quantità deve rispettare le regole previste per la tipologia di alimentazione.
+13. Il campo `tipo_ricarica` deve essere utilizzato esclusivamente per le ricariche elettriche.
+14. Gli importi e le quantità non devono assumere valori negativi.
+15. Il chilometraggio deve essere coerente con i dati registrati.
+16. Una spesa deve essere associata a una categoria esistente.
+17. Le relazioni tra le tabelle devono rispettare i vincoli di integrità referenziale.
 
 I controlli relativi alle autorizzazioni e alle condizioni dipendenti da più attributi vengono implementati nel backend. Non è sufficiente affidarsi ai soli vincoli delle colonne del database.
+
+L'eliminazione automatica delle condivisioni scadute dovrà essere eseguita da un processo periodico del backend, che individua le righe revocate da oltre 30 giorni e le elimina.
+
+L'eliminazione deve interessare esclusivamente la riga della tabella CONDIVISIONE. Non deve propagarsi alle registrazioni associate al veicolo.
+
+---
 
 ## 6. Decisioni progettuali
 
@@ -533,6 +622,12 @@ Le seguenti decisioni sono state adottate durante la progettazione:
 - È previsto esclusivamente il ruolo COLLABORATORE.
 - Il proprietario mantiene tutti i permessi sul proprio veicolo.
 - Il backend è responsabile dei controlli di autorizzazione.
+- La revoca di una collaborazione blocca immediatamente l'accesso al veicolo.
+- Una collaborazione revocata può essere ripristinata entro 30 giorni.
+- Il ripristino riutilizza la stessa riga della tabella CONDIVISIONE.
+- Dopo 30 giorni senza ripristino, la riga della condivisione viene eliminata definitivamente.
+- Un nuovo invito successivo alla scadenza crea una nuova riga.
+- L'eliminazione della condivisione non elimina i dati registrati sul veicolo.
 - Le tipologie di alimentazione sono gestite attraverso una tabella dedicata.
 - Un veicolo può utilizzare più tipologie di alimentazione.
 - RIFORNIMENTO gestisce sia i rifornimenti tradizionali sia le ricariche elettriche.
@@ -541,12 +636,15 @@ Le seguenti decisioni sono state adottate durante la progettazione:
 - Non viene utilizzata una tabella AUDIT_LOG.
 - Non vengono memorizzate coordinate GPS o fotografie dei rifornimenti.
 
+---
+
 ## 7. Aspetti ancora da definire
 
 Alcuni dettagli dovranno essere stabiliti prima della realizzazione definitiva dei modelli ORM e delle migrazioni:
 
-- Valori ammessi e transizioni dello stato di una condivisione.
-- Regole di unicità delle condivisioni attive.
+- Valori testuali definitivi e transizioni dello stato di una condivisione.
+- Implementazione del controllo di unicità delle condivisioni attive.
+- Modalità tecnica di esecuzione del processo automatico di eliminazione delle condivisioni scadute.
 - Valori ammessi per le tipologie di alimentazione e relative unità di misura.
 - Regole di gestione delle categorie di spesa.
 - Precisione numerica degli importi e dei costi di SPESA e MANUTENZIONE.
@@ -555,6 +653,8 @@ Alcuni dettagli dovranno essere stabiliti prima della realizzazione definitiva d
 - Regole di aggiornamento del chilometraggio del veicolo.
 
 Questi aspetti non devono essere considerati già definiti soltanto perché alcune colonne sono presenti nel diagramma ER.
+
+---
 
 ## 8. Implementazione futura
 
@@ -566,9 +666,11 @@ La procedura prevista sarà:
 2. Definizione delle chiavi primarie e delle chiavi esterne.
 3. Definizione delle relazioni tra i modelli.
 4. Definizione dei vincoli di integrità.
-5. Configurazione di Alembic per il rilevamento dei modelli.
-6. Generazione e verifica della prima migrazione.
-7. Applicazione della migrazione al database MariaDB.
-8. Verifica delle tabelle e dei vincoli creati.
+5. Implementazione delle regole di autorizzazione e del ciclo di vita delle condivisioni.
+6. Configurazione del processo periodico di eliminazione delle condivisioni scadute.
+7. Configurazione di Alembic per il rilevamento dei modelli.
+8. Generazione e verifica della prima migrazione.
+9. Applicazione della migrazione al database MariaDB.
+10. Verifica delle tabelle e dei vincoli creati.
 
 Le migrazioni dovranno essere generate soltanto dopo aver completato e verificato il modello dei dati.
