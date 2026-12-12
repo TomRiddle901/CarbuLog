@@ -65,9 +65,9 @@ class Rifornimento(Base):
         nullable=False
     )
 
-    quantita: Mapped[int] = mapped_column(
+    quantita: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 3),
-        nullable=False
+        nullable=True
     )
 
     unita_misura: Mapped[str | None] = mapped_column(
@@ -81,7 +81,7 @@ class Rifornimento(Base):
     )
 
     chilometraggio: Mapped[int] = mapped_column(
-        Numeric(12, 3),
+        Integer,
         nullable=False
     )
 

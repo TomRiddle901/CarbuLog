@@ -14,8 +14,7 @@ class Utente(Base):
 
     nome: Mapped[str] = mapped_column(
         String,
-        nullable= False,
-        unique= True
+        nullable=False
     )
 
     email: Mapped[str] = mapped_column(
