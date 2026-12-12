@@ -238,7 +238,7 @@ Contiene le informazioni relative ai rifornimenti di carburante e alle ricariche
 | unita_misura | VARCHAR | Condizionale | Unità di misura della quantità |
 | prezzo_unitario | DECIMAL(12,4) | NULL | Prezzo per unità |
 | chilometraggio | INT | NOT NULL | Chilometraggio del veicolo |
-| km_ultimo_rifornimento | DECIMAL | NULL | Chilometraggio del precedente rifornimento |
+| km_ultimo_rifornimento | DECIMAL(12, 3) | NULL | Chilometraggio del precedente rifornimento |
 | completamento | VARCHAR | NOT NULL | Stato del rifornimento o della ricarica |
 | metodo_pagamento | VARCHAR | NULL | Metodo di pagamento |
 | distributore | VARCHAR | NULL | Distributore o operatore |
@@ -375,7 +375,7 @@ Contiene le spese sostenute per i veicoli.
 | veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
 | utente_id | INT | FK, NOT NULL | Utente che registra la spesa |
 | categoria_id | INT | FK, NOT NULL | Categoria della spesa |
-| importo | DECIMAL | NOT NULL | Importo della spesa |
+| importo | DECIMAL(12,2) | NOT NULL | Importo della spesa |
 | data_spesa | DATE | NOT NULL | Data della spesa |
 | descrizione | VARCHAR | NOT NULL | Descrizione della spesa |
 
@@ -396,7 +396,7 @@ Contiene gli interventi di manutenzione effettuati sui veicoli.
 | descrizione | VARCHAR | NOT NULL | Descrizione dell'intervento |
 | data_intervento | DATE | NOT NULL | Data dell'intervento |
 | chilometraggio | INT | NULL | Chilometraggio al momento dell'intervento |
-| costo | DECIMAL | NULL | Costo dell'intervento |
+| costo | DECIMAL(12, 2) | NULL | Costo dell'intervento |
 | prossima_scadenza | DATE | NULL | Data della prossima scadenza |
 
 Questa entità consente di registrare gli interventi di manutenzione associati a ciascun veicolo.
