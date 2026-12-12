@@ -18,6 +18,12 @@ class Utente(Base):
         unique= True
     )
 
+    email: Mapped[str] = mapped_column(
+        String,
+        nullable= False,
+        unique= True
+    )
+
     password_hash: Mapped[str] = mapped_column(
         String,
         nullable= False
