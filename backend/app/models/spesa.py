@@ -25,7 +25,7 @@ class Spesa(Base):
     )
 
     categoria_id: Mapped[int] = mapped_column(
-        ForeignKey("categoria_spesa.id_categoria_spesa"),
+        ForeignKey("categoria_spesa.id_categoria"),
         nullable=False
     )
 
