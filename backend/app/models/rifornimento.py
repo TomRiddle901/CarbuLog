@@ -10,10 +10,9 @@ from sqlalchemy import (
     Text,
     func
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
-from app.models.veicolo import Veicolo
 
 
 class Rifornimento(Base):
@@ -137,3 +136,9 @@ class Rifornimento(Base):
         server_default=func.now(),
         onupdate=func.now()
     )
+
+    veicolo = relationship("Veicolo")
+
+    autore = relationship("Utente")
+
+    alimentazione = relationship("Alimentazione")
