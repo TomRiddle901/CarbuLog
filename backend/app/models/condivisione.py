@@ -57,9 +57,9 @@ class Condivisione(Base):
         nullable=False
     )
 
-    data_inizio: Mapped[datetime] = mapped_column(
+    data_inizio: Mapped[datetime | None] = mapped_column(
         DateTime,
-        nullable=False
+        nullable=True
     )
 
     data_fine: Mapped[datetime | None] = mapped_column(
