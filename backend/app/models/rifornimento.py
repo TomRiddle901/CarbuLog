@@ -52,12 +52,18 @@ class Rifornimento(Base):
     )
 
     veicolo_id: Mapped[int] = mapped_column(
-        ForeignKey("veicolo.id_veicolo"),
+        ForeignKey(
+            "veicolo.id_veicolo",
+            ondelete="CASCADE"
+        ),
         nullable=False
     )
 
     created_by: Mapped[int] = mapped_column(
-        ForeignKey("utente.id_utente"),
+        ForeignKey(
+            "utente.id_utente",
+            ondelete="RESTRICT"
+        ),
         nullable=False
     )
 
@@ -67,7 +73,10 @@ class Rifornimento(Base):
     )
 
     tipo_alimentazione: Mapped[int] = mapped_column(
-        ForeignKey("alimentazione.id_alimentazione"),
+        ForeignKey(
+            "alimentazione.id_alimentazione",
+            ondelete="RESTRICT"
+        ),
         nullable=False
     )
 

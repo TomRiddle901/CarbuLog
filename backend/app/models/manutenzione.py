@@ -27,12 +27,18 @@ class Manutenzione(Base):
     )
 
     veicolo_id: Mapped[int] = mapped_column(
-        ForeignKey("veicolo.id_veicolo"),
+        ForeignKey(
+            "veicolo.id_veicolo",
+            ondelete="CASCADE"
+        ),
         nullable=False
     )
 
     utente_id: Mapped[int] = mapped_column(
-        ForeignKey("utente.id_utente"),
+        ForeignKey(
+            "utente.id_utente",
+            ondelete="RESTRICT"
+        ),
         nullable=False
     )
 

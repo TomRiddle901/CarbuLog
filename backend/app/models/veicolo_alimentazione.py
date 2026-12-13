@@ -7,12 +7,18 @@ class VeicoloAlimentazione(Base):
     __tablename__ = "veicolo_alimentazione"
 
     veicolo_id: Mapped[int] = mapped_column(
-        ForeignKey("veicolo.id_veicolo"),
+        ForeignKey(
+            "veicolo.id_veicolo",
+            ondelete="CASCADE"
+        ),
         primary_key=True
     )
 
     alimentazione_id: Mapped[int] = mapped_column(
-        ForeignKey("alimentazione.id_alimentazione"),
+        ForeignKey(
+            "alimentazione.id_alimentazione",
+            ondelete="RESTRICT"
+        ),
         primary_key=True
     )
 

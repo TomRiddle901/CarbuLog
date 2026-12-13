@@ -13,7 +13,10 @@ class Veicolo(Base):
     )
 
     proprietario_id: Mapped[int] = mapped_column(
-        ForeignKey("utente.id_utente"),
+        ForeignKey(
+            "utente.id_utente",
+            ondelete="RESTRICT"
+        ),
         nullable=False
     )
 

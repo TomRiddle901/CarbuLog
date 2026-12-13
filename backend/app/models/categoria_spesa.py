@@ -1,4 +1,3 @@
-
 from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -14,7 +13,10 @@ class CategoriaSpesa(Base):
     )
 
     categoria_padre_id: Mapped[int | None] = mapped_column(
-        ForeignKey("categoria_spesa.id_categoria"),
+        ForeignKey(
+            "categoria_spesa.id_categoria",
+            ondelete="RESTRICT"
+        ),
         nullable=True
     )
 

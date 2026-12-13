@@ -37,12 +37,18 @@ class Condivisione(Base):
     )
 
     utente_id: Mapped[int] = mapped_column(
-        ForeignKey("utente.id_utente"),
+        ForeignKey(
+            "utente.id_utente",
+            ondelete="CASCADE"
+        ),
         nullable= False
     )
 
     veicolo_id: Mapped[int] = mapped_column(
-        ForeignKey("veicolo.id_veicolo"),
+        ForeignKey(
+            "veicolo.id_veicolo",
+            ondelete="CASCADE"
+        ),
         nullable=False
     )
 

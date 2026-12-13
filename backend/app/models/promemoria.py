@@ -13,7 +13,7 @@ class Promemoria(Base):
             name="ck_promemoria_stato"
         ),
         CheckConstraint(
-            "data_scandenza IS NOT NULL OR chilometraggio_scendenza IS NOT NULL",
+            "data_scadenza IS NOT NULL OR chilometraggio_scadenza IS NOT NULL",
             name="ck_promemoria_almeno_una_scadenza"
         ),
     )
@@ -24,12 +24,18 @@ class Promemoria(Base):
     )
 
     veicolo_id: Mapped[int] = mapped_column(
-        ForeignKey("veicolo.id_veicolo"),
+        ForeignKey(
+            "veicolo.id_veicolo",
+            ondelete="CASCADE"
+        ),
         nullable=False
     )
 
     utente_id: Mapped[int] = mapped_column(
-        ForeignKey("utente.id_utente"),
+        ForeignKey(
+            "utente.id_utente",
+            ondelete="RESTRICT"
+        ),
         nullable=False
     )
 
