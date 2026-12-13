@@ -270,32 +270,35 @@ Contiene le informazioni relative ai rifornimenti di carburante e alle ricariche
 | created_by | INT | FK, NOT NULL | Utente che ha registrato il rifornimento |
 | data_ora | DATETIME | NOT NULL | Data e ora dell'operazione |
 | tipo_alimentazione | INT | FK, NOT NULL | Identificativo della tipologia di alimentazione |
-| importo_totale | DECIMAL(12,2) | NOT NULL | Importo effettivamente pagato |
-| quantita | DECIMAL(12,3) | Condizionale | Quantità acquistata o erogata |
-| unita_misura | VARCHAR | Condizionale | Unità di misura della quantità |
-| prezzo_unitario | DECIMAL(12,4) | NULL | Prezzo per unità |
+| importo_totale | DECIMAL(12,2) | NOT NULL, CHECK >= 0 | Importo effettivamente pagato |
+| quantita | DECIMAL(12,3) | NULL, CHECK >= 0 | Quantità acquistata o erogata |
+| unita_misura | VARCHAR | NULL | Unità di misura della quantità |
+| prezzo_unitario | DECIMAL(12,4) | NULL, CHECK >= 0 | Prezzo per unità |
 | chilometraggio | INT | NOT NULL | Chilometraggio del veicolo |
 | km_ultimo_rifornimento | DECIMAL(12,3) | NULL | Chilometraggio del precedente rifornimento |
-| completamento | VARCHAR | NOT NULL | Stato del rifornimento o della ricarica |
-| metodo_pagamento | VARCHAR | NULL | Metodo di pagamento |
+| completamento | VARCHAR | NOT NULL, CHECK | Stato del rifornimento o della ricarica |
+| metodo_pagamento | VARCHAR | NULL, CHECK | Metodo di pagamento |
 | distributore | VARCHAR | NULL | Distributore o operatore |
 | indirizzo | VARCHAR | NULL | Indirizzo del luogo dell'operazione |
 | identificativo_colonnina | VARCHAR | NULL | Identificativo della colonnina |
-| tipo_ricarica | VARCHAR | Solo elettrico | Tipologia di ricarica |
+| tipo_ricarica | VARCHAR | NULL, CHECK | Tipologia di ricarica |
 | note | TEXT | NULL | Annotazioni aggiuntive |
-| created_at | DATETIME | NOT NULL | Data di creazione del record |
-| updated_at | DATETIME | NOT NULL | Data dell'ultima modifica |
+| created_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | Data di creazione del record |
+| updated_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | Data dell'ultima modifica |
 
 #### 2.6.1 Importo e quantità
 
-`importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre registrato.
+`importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre registrato, sia per i rifornimenti di carburante sia per le ricariche elettriche.
 
 La quantità e il prezzo unitario sono gestiti in modo condizionale:
 
-- Per i carburanti tradizionali, la quantità è obbligatoria.
+- Per i carburanti non elettrici, la quantità è obbligatoria secondo le regole applicative.
 - Per l'energia elettrica, la quantità in kWh è facoltativa.
 - Il prezzo unitario è facoltativo.
 - È possibile registrare una ricarica elettrica indicando soltanto l'importo totale.
+- L'unità di misura deve essere coerente con il tipo di alimentazione: ad esempio L per i carburanti liquidi, kg per i carburanti misurati in massa e kWh per l'energia elettrica.
+
+A livello di database, `quantita`, `unita_misura` e `prezzo_unitario` sono colonne nullable. L'obbligatorietà condizionale della quantità e la coerenza dell'unità di misura vengono verificate dal backend.
 
 Le precisioni numeriche concordate sono:
 
@@ -312,7 +315,7 @@ Quando quantità e prezzo unitario sono disponibili, l'applicazione può proporr
 
 Il risultato deve rimanere modificabile dall'utente.
 
-Il calcolo non deve essere considerato obbligatorio, perché il prezzo effettivamente pagato può comprendere componenti aggiuntive, tariffe fisse o altre condizioni.
+Il calcolo non è obbligatorio, perché il prezzo effettivamente pagato può comprendere componenti aggiuntive, tariffe fisse o altre condizioni non proporzionali alla quantità.
 
 #### 2.6.2 Chilometraggio
 
@@ -332,13 +335,15 @@ I controlli di coerenza tra i chilometraggi saranno applicati dal backend. La ge
 
 #### 2.6.3 Stato di completamento
 
-Il campo `completamento` ammette i seguenti valori:
+Il campo `completamento` ammette esclusivamente i seguenti valori:
 
 - `COMPLETO`
 - `PARZIALE`
 - `NON_SPECIFICATO`
 
 Lo stato è comune sia ai rifornimenti di carburante sia alle ricariche elettriche.
+
+Un vincolo CHECK del database impedisce l'inserimento di valori diversi da quelli ammessi.
 
 #### 2.6.4 Metodo di pagamento
 
@@ -350,20 +355,25 @@ Il campo `metodo_pagamento` è facoltativo e può assumere i seguenti valori:
 - `ALTRO`
 - `NON_SPECIFICATO`
 
+Un vincolo CHECK del database consente esclusivamente questi valori oppure `NULL`.
+
 #### 2.6.5 Tipologia di ricarica elettrica
 
-Il campo `tipo_ricarica` viene utilizzato esclusivamente per i veicoli elettrici.
+Il campo `tipo_ricarica` è nullable e viene utilizzato per distinguere la modalità di ricarica elettrica.
 
-I valori previsti sono:
+I valori ammessi sono:
 
 - `CASA`
 - `COLONNINA`
+- `NULL`
 
-Per i rifornimenti non elettrici questo attributo non deve essere valorizzato.
+Per le alimentazioni non elettriche il campo deve obbligatoriamente rimanere `NULL`.
 
-Il backend verifica la coerenza tra `tipo_alimentazione` e `tipo_ricarica`, utilizzando il valore convenzionale `ELETTRICO` presente nella tabella ALIMENTAZIONE.
+Per l'alimentazione elettrica, identificata convenzionalmente dal valore `ELETTRICO` nella tabella ALIMENTAZIONE, il campo può assumere uno dei due valori previsti oppure rimanere `NULL`.
 
-Il vincolo CHECK presente nel modello ORM controlla i valori ammessi (`CASA` e `COLONNINA`) oppure `NULL`. Non può verificare autonomamente il contenuto di un'altra tabella; il controllo relativo alla tipologia di alimentazione viene quindi eseguito dal backend.
+Il backend verifica la coerenza tra `tipo_alimentazione` e `tipo_ricarica`.
+
+Il vincolo CHECK presente nel modello ORM controlla soltanto che il valore sia `CASA`, `COLONNINA` oppure `NULL`. Non può verificare autonomamente il contenuto di un'altra tabella; il controllo relativo alla tipologia di alimentazione viene quindi eseguito dal backend.
 
 #### 2.6.6 Distributore e posizione
 
@@ -379,16 +389,33 @@ Non è prevista la memorizzazione delle coordinate GPS del rifornimento.
 
 L'identificativo della colonnina è facoltativo e viene utilizzato quando disponibile, soprattutto per le ricariche elettriche presso infrastrutture pubbliche.
 
-#### 2.6.8 Gestione delle modifiche
+#### 2.6.8 Vincoli di integrità
+
+Il modello ORM definisce i seguenti vincoli CHECK:
+
+| Vincolo | Condizione |
+|---|---|
+| `ck_rifornimento_completamento` | `completamento IN ('COMPLETO', 'PARZIALE', 'NON_SPECIFICATO')` |
+| `ck_rifornimento_metodo_pagamento` | `metodo_pagamento IS NULL OR metodo_pagamento IN ('CONTANTI', 'CARTA', 'APP', 'ALTRO', 'NON_SPECIFICATO')` |
+| `ck_rifornimento_tipo_ricarica` | `tipo_ricarica IS NULL OR tipo_ricarica IN ('CASA', 'COLONNINA')` |
+| `ck_rifornimento_importo_non_negativo` | `importo_totale >= 0` |
+| `ck_rifornimento_quantita_non_negativa` | `quantita IS NULL OR quantita >= 0` |
+| `ck_rifornimento_prezzo_unitario_non_negativo` | `prezzo_unitario IS NULL OR prezzo_unitario >= 0` |
+
+Questi vincoli vengono applicati dal database e impediscono l'inserimento di valori non ammessi o negativi nei campi interessati.
+
+I controlli che dipendono da più attributi, come la coerenza tra alimentazione, quantità, unità di misura e tipologia di ricarica, vengono invece applicati dal backend.
+
+#### 2.6.9 Gestione delle modifiche
 
 Non viene mantenuto uno storico dettagliato delle modifiche ai rifornimenti.
 
 Il database conserva soltanto:
 
 - `created_at`: data di creazione del record, valorizzata automaticamente dal database mediante `CURRENT_TIMESTAMP`.
-- `updated_at`: data dell'ultima modifica.
+- `updated_at`: data dell'ultima modifica, inizializzata automaticamente dal database mediante `CURRENT_TIMESTAMP`.
 
-Nel modello ORM SQLAlchemy, `updated_at` utilizza un valore predefinito temporale generato dal database e un'opzione `onupdate=func.now()`.
+Nel modello ORM SQLAlchemy, `updated_at` utilizza inoltre l'opzione `onupdate=func.now()`.
 
 L'opzione `onupdate` viene applicata da SQLAlchemy quando il record viene modificato attraverso l'ORM. Non costituisce un trigger automatico MariaDB e non garantisce l'aggiornamento del campo in caso di modifiche effettuate direttamente sul database o tramite altri strumenti.
 
