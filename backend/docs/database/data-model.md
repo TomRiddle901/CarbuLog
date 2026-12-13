@@ -881,31 +881,85 @@ La generazione e l'applicazione della prima migrazione Alembic saranno effettuat
 
 ## 6. Decisioni progettuali
 
-Le seguenti decisioni sono state adottate durante la progettazione:
+Le seguenti decisioni sono state adottate durante la progettazione di CarbuLog e costituiscono i riferimenti per la realizzazione del database, del backend e dell'applicazione Android.
 
-- Il proprietario di un veicolo viene identificato direttamente tramite `proprietario_id`.
+### 6.1 Utenti e condivisione dei veicoli
+
+- Il proprietario di un veicolo viene identificato direttamente tramite l'attributo `proprietario_id` della tabella VEICOLO.
 - La condivisione dei veicoli viene gestita tramite la tabella CONDIVISIONE.
-- È previsto esclusivamente il ruolo COLLABORATORE.
+- È previsto esclusivamente il ruolo `COLLABORATORE`.
 - Il proprietario mantiene tutti i permessi sul proprio veicolo.
+- Il collaboratore può visualizzare il veicolo, i rifornimenti e le statistiche, inserire rifornimenti e modificare esclusivamente quelli da lui registrati.
+- Il collaboratore non può eliminare rifornimenti, modificare i dati del veicolo, eliminare il veicolo, invitare altri utenti o revocare collaborazioni.
 - Il backend è responsabile dei controlli di autorizzazione.
 - Gli stati ammessi per una condivisione sono `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
 - L'accettazione di un invito porta la condivisione da `IN_ATTESA` ad `ATTIVA`.
-- La revoca di una collaborazione blocca immediatamente l'accesso al veicolo e imposta lo stato `REVOCATA`.
+- La revoca di una collaborazione blocca immediatamente l'accesso del collaboratore alle operazioni sul veicolo e imposta lo stato `REVOCATA`.
 - Una collaborazione revocata può essere ripristinata entro 30 giorni.
-- Il ripristino riutilizza la stessa riga della tabella CONDIVISIONE, aggiorna `data_inizio` e azzera `data_fine`.
-- È previsto un vincolo di unicità sulla coppia `utente_id` e `veicolo_id`, valido per tutti gli stati della condivisione.
-- Dopo 30 giorni senza ripristino, la riga della condivisione viene eliminata definitivamente.
-- Un nuovo invito successivo alla scadenza crea una nuova riga.
-- L'eliminazione della condivisione non elimina i dati registrati sul veicolo.
-- Le tipologie di alimentazione sono gestite attraverso una tabella dedicata.
+- Il ripristino riutilizza la stessa riga della tabella CONDIVISIONE, aggiorna `data_inizio` alla data del ripristino e azzera `data_fine`.
+- La data di invio dell'invito viene registrata in `data_invito` e non viene modificata durante l'accettazione o il ripristino.
+- Gli inviti in attesa possono essere annullati dal proprietario, eliminando la relativa riga.
+- Gli inviti in stato `IN_ATTESA` scadono automaticamente dopo 30 giorni dall'invio e vengono eliminati.
+- È previsto un vincolo di unicità sulla coppia `utente_id` e `veicolo_id`, valido per tutti gli stati della condivisione finché la relativa riga esiste.
+- Dopo 30 giorni senza ripristino, la riga di una collaborazione revocata viene eliminata definitivamente.
+- Un nuovo invito successivo all'eliminazione della precedente riga crea una nuova condivisione in stato `IN_ATTESA`.
+- L'eliminazione della condivisione non elimina il veicolo né i dati registrati su di esso.
+
+### 6.2 Veicoli e alimentazioni
+
+- Le tipologie di alimentazione sono gestite attraverso una tabella dedicata, ALIMENTAZIONE.
 - Il valore convenzionale `ELETTRICO` identifica l'alimentazione elettrica.
 - Un veicolo può utilizzare più tipologie di alimentazione.
+- Ogni veicolo deve essere associato ad almeno una tipologia di alimentazione.
+- I dati obbligatori del veicolo sono nome personalizzato, marca, modello e almeno un tipo di alimentazione.
+- Gli altri dati del veicolo sono facoltativi.
+
+### 6.3 Rifornimenti e ricariche elettriche
+
 - RIFORNIMENTO gestisce sia i rifornimenti tradizionali sia le ricariche elettriche.
 - L'importo totale rappresenta sempre il valore effettivamente pagato.
+- La quantità e il prezzo unitario possono essere facoltativi, secondo le regole previste per la tipologia di alimentazione.
+- Per le ricariche elettriche è possibile registrare anche soltanto l'importo totale, senza indicare la quantità in kWh.
+- Il campo `tipo_ricarica` è utilizzato esclusivamente per l'alimentazione `ELETTRICO` e può assumere i valori `CASA` e `COLONNINA`, oppure essere NULL.
+- Per le altre tipologie di alimentazione, `tipo_ricarica` deve essere NULL.
+- Il chilometraggio del veicolo è obbligatorio per ogni rifornimento; il chilometraggio dell'ultimo rifornimento è facoltativo.
+- L'applicazione può calcolare la distanza percorsa tra due rifornimenti, ma il risultato può essere modificato manualmente.
 - Non viene mantenuto uno storico dettagliato delle modifiche ai rifornimenti.
 - Non viene utilizzata una tabella AUDIT_LOG.
 - Non vengono memorizzate coordinate GPS o fotografie dei rifornimenti.
-- Gli importi di SPESA e MANUTENZIONE vengono memorizzati con due cifre decimali.
+
+### 6.4 Spese, manutenzioni e promemoria
+
+- Le spese sono associate a un veicolo, a un utente e a una categoria.
+- Le categorie di spesa possono essere organizzate su un massimo di due livelli: categoria principale e sottocategoria.
+- I nomi delle categorie devono essere univoci all'interno dello stesso livello gerarchico e dello stesso genitore.
+- Le categorie principali devono avere nomi univoci; il relativo controllo viene effettuato dal backend.
+- Le manutenzioni possono contenere informazioni facoltative, tra cui tipologia, descrizione, data, chilometraggio, costo e prossima scadenza.
+- I promemoria possono avere una scadenza temporale, una scadenza basata sul chilometraggio oppure entrambe.
+- Ogni promemoria deve avere almeno una delle due scadenze valorizzata.
+- Gli stati ammessi per un promemoria sono `ATTIVO`, `COMPLETATO` e `ARCHIVIATO`.
+
+### 6.5 Precisione e vincoli numerici
+
+- Gli importi di RIFORNIMENTO e SPESA vengono memorizzati con due cifre decimali.
+- I costi di MANUTENZIONE vengono memorizzati con due cifre decimali.
+- Le quantità dei rifornimenti vengono memorizzate con tre cifre decimali.
+- I prezzi unitari dei rifornimenti vengono memorizzati con quattro cifre decimali.
+- Il campo `km_ultimo_rifornimento` viene memorizzato con tre cifre decimali.
+- Gli importi, le quantità e i prezzi unitari non possono assumere valori negativi.
+- I costi delle manutenzioni non possono essere negativi quando valorizzati.
+
+### 6.6 Integrità referenziale e cancellazione dei dati
+
+- L'eliminazione di un veicolo comporta l'eliminazione delle relative condivisioni, alimentazioni associate, spese, manutenzioni, promemoria e rifornimenti.
+- L'eliminazione di un utente proprietario di veicoli viene impedita tramite `ON DELETE RESTRICT`.
+- L'eliminazione di un utente che ha registrato dati viene impedita finché esistono registrazioni associate a tale utente.
+- L'eliminazione di un utente comporta l'eliminazione delle sue righe di CONDIVISIONE.
+- L'eliminazione di una categoria viene impedita se presenta sottocategorie o spese associate.
+- L'eliminazione di un tipo di alimentazione viene impedita se è utilizzato da un veicolo o da un rifornimento.
+- La cancellazione di un account utente sarà gestita attraverso una procedura specifica, da definire durante lo sviluppo applicativo.
+
+Le regole di cancellazione sono implementate mediante le politiche `ON DELETE CASCADE` e `ON DELETE RESTRICT` definite sulle chiavi esterne.
 
 ## 7. Aspetti ancora da definire
 
