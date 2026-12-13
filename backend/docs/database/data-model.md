@@ -76,27 +76,28 @@ Il campo `data_creazione` viene valorizzato automaticamente dal database mediant
 
 ### 2.3 CONDIVISIONE
 
-Gestisce la condivisione dei veicoli tra utenti.
+Gestisce la condivisione dei veicoli tra utenti diversi dal proprietario.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
 | id_condivisione | INT | PK | Identificativo della condivisione |
 | utente_id | INT | FK, NOT NULL | Utente che riceve la condivisione |
 | veicolo_id | INT | FK, NOT NULL | Veicolo condiviso |
-| ruolo | VARCHAR | NOT NULL | Ruolo assegnato |
+| ruolo | VARCHAR | NOT NULL, DEFAULT 'COLLABORATORE' | Ruolo assegnato |
 | stato | VARCHAR | NOT NULL | Stato della condivisione |
-| data_inizio | DATETIME | NOT NULL | Data di inizio della collaborazione |
-| data_fine | DATETIME | NULL | Data di revoca della collaborazione |
+| data_invito | DATETIME | NOT NULL | Data e ora di invio dell'invito |
+| data_inizio | DATETIME | NULL | Data e ora di attivazione della collaborazione |
+| data_fine | DATETIME | NULL | Data e ora di revoca della collaborazione |
 
-Il sistema prevede un solo ruolo di condivisione:
+Il sistema prevede esclusivamente il ruolo:
 
 - `COLLABORATORE`
 
-Non è previsto il ruolo LETTORE.
+Il valore del ruolo è inoltre controllato da un vincolo CHECK che ammette esclusivamente `COLLABORATORE`.
 
 Il proprietario del veicolo non viene inserito tra i collaboratori, poiché dispone già dei permessi completi attraverso la proprietà del veicolo.
 
-La coppia di attributi `utente_id` e `veicolo_id` deve essere soggetta a un vincolo `UNIQUE` composto. Il vincolo vale per tutte le righe presenti, indipendentemente dal valore di `stato`: può quindi esistere una sola condivisione per la stessa coppia finché la riga non viene eliminata dopo la scadenza dei 30 giorni.
+La coppia di attributi `utente_id` e `veicolo_id` è soggetta al vincolo UNIQUE composto `uq_condivisione_utente_veicolo`. Può quindi esistere al massimo una riga per la stessa coppia finché tale riga non viene eliminata, indipendentemente dallo stato della condivisione.
 
 **Permessi del proprietario:**
 
@@ -123,19 +124,36 @@ La revoca di una collaborazione deve impedire immediatamente all'utente interess
 
 Il campo `stato` ammette esclusivamente i seguenti valori:
 
-- `IN_ATTESA`: il proprietario ha inviato un invito, che non è ancora stato accettato.
+- `IN_ATTESA`: l'invito è stato inviato dal proprietario, ma non è ancora stato accettato.
 - `ATTIVA`: l'utente ha accettato l'invito e dispone dell'accesso al veicolo secondo i permessi del ruolo COLLABORATORE.
 - `REVOCATA`: il proprietario ha revocato la collaborazione e l'accesso al veicolo è bloccato immediatamente.
 
+Non sono previsti gli stati `RIFIUTATA` e `SCADUTA`.
+
+**Significato delle date**
+
+- `data_invito` registra il momento in cui il proprietario invia l'invito. È obbligatoria e non viene modificata in seguito all'accettazione.
+- `data_inizio` rappresenta il momento in cui la collaborazione diventa effettivamente attiva. È `NULL` finché l'invito è `IN_ATTESA`.
+- `data_fine` rappresenta il momento della revoca. È `NULL` negli stati `IN_ATTESA` e `ATTIVA`.
+
 **Transizioni previste**
 
-- La creazione di un invito genera una riga con stato `IN_ATTESA`.
-- L'accettazione dell'invito porta lo stato a `ATTIVA`.
+- La creazione di un invito genera una riga con stato `IN_ATTESA`, valorizza `data_invito` e lascia `data_inizio` e `data_fine` a `NULL`.
+- L'accettazione dell'invito porta lo stato a `ATTIVA` e valorizza `data_inizio` con la data e l'ora dell'accettazione.
 - La revoca di una collaborazione attiva porta lo stato a `REVOCATA` e valorizza `data_fine` con la data e l'ora della revoca.
-- Una collaborazione `REVOCATA` può tornare `ATTIVA` soltanto entro 30 giorni dalla revoca, su iniziativa del proprietario.
-- Dopo la scadenza dei 30 giorni, la riga viene eliminata e non può più essere ripristinata.
+- Una collaborazione `REVOCATA` può essere ripristinata soltanto entro 30 giorni dalla revoca, su iniziativa del proprietario.
 
-Non è previsto uno stato `RIFIUTATA`. Le regole di annullamento e di eventuale scadenza degli inviti ancora `IN_ATTESA` restano da definire.
+**Annullamento degli inviti in attesa**
+
+Il proprietario può annullare un invito ancora nello stato `IN_ATTESA`.
+
+L'annullamento comporta l'eliminazione della relativa riga dalla tabella CONDIVISIONE.
+
+Gli inviti `IN_ATTESA` scadono automaticamente dopo 30 giorni dalla data di invio, registrata in `data_invito`. Alla scadenza, la riga viene eliminata.
+
+Un invito annullato o scaduto non può più essere accettato.
+
+Dopo l'eliminazione della riga, il proprietario può inviare un nuovo invito allo stesso utente per lo stesso veicolo. Il nuovo invito genera una nuova riga con una nuova `data_invito` e stato `IN_ATTESA`.
 
 **Periodo di ripristino di 30 giorni**
 
@@ -146,33 +164,41 @@ Il ripristino:
 - Riutilizza la stessa riga della tabella CONDIVISIONE.
 - Non crea una nuova riga.
 - Imposta `stato` a `ATTIVA`.
-- Azzera `data_fine`, impostandola a `NULL`.
 - Aggiorna `data_inizio` alla data e all'ora del ripristino.
+- Azzera `data_fine`, impostandola a `NULL`.
+- Conserva la `data_invito` originaria.
 
-In questo modo `data_inizio` e `data_fine` descrivono il periodo di collaborazione corrente. Le date dei periodi precedenti non vengono conservate: non è previsto uno storico delle attivazioni e delle revoche.
+Le date dei periodi precedenti non vengono conservate: non è previsto uno storico delle attivazioni e delle revoche.
 
-**Scadenza dei 30 giorni**
+**Scadenza delle collaborazioni revocate**
 
-Se la collaborazione non viene ripristinata entro 30 giorni dalla revoca:
+Se una collaborazione non viene ripristinata entro 30 giorni dalla revoca:
 
 - La riga corrispondente nella tabella CONDIVISIONE viene eliminata definitivamente.
 - L'eliminazione riguarda esclusivamente la relazione di condivisione.
 - Nessun dato relativo al veicolo viene eliminato.
 
-Il backend dovrà eseguire automaticamente la pulizia delle condivisioni scadute tramite un processo periodico, la cui tecnologia sarà definita in fase di implementazione.
+**Pulizia automatica delle condivisioni**
 
-**Nuovo invito dopo la scadenza**
+Il backend dovrà eseguire un processo periodico automatico che elimini:
 
-Se il proprietario vuole invitare nuovamente lo stesso utente dopo l'eliminazione della riga:
+- Gli inviti `IN_ATTESA` inviati da oltre 30 giorni.
+- Le collaborazioni `REVOCATA` da oltre 30 giorni.
 
-- Viene creata una nuova riga nella tabella CONDIVISIONE.
-- Viene assegnato nuovamente il ruolo COLLABORATORE.
+La tecnologia utilizzata per questo processo sarà definita in fase di implementazione.
+
+**Nuovo invito dopo la scadenza o l'annullamento**
+
+Dopo l'eliminazione di una riga `IN_ATTESA` o `REVOCATA`, un eventuale nuovo invito alla stessa coppia utente-veicolo crea una nuova riga:
+
+- Viene assegnato il ruolo `COLLABORATORE`.
 - Lo stato iniziale è `IN_ATTESA`.
-- Viene registrata una nuova `data_inizio`. Il significato temporale preciso di questo campo per gli inviti ancora `IN_ATTESA` dovrà essere chiarito prima della definizione definitiva del modello ORM.
+- Viene registrata una nuova `data_invito`.
+- `data_inizio` e `data_fine` rimangono `NULL`.
 
 **Conservazione dei dati**
 
-La revoca e la successiva eliminazione di una condivisione non comportano l'eliminazione dei dati registrati sul veicolo.
+L'annullamento, la scadenza o la revoca di una condivisione e la successiva eliminazione della relativa riga non comportano l'eliminazione dei dati registrati sul veicolo.
 
 Rimangono invariati:
 
@@ -190,10 +216,17 @@ La cancellazione di una condivisione è distinta dalla cancellazione di un accou
 
 - Un utente non può essere contemporaneamente proprietario e collaboratore dello stesso veicolo.
 - Deve esistere al massimo una riga CONDIVISIONE per ogni coppia `utente_id` e `veicolo_id`, indipendentemente dallo stato.
-- Il vincolo di unicità comprende quindi gli inviti `IN_ATTESA`, le collaborazioni `ATTIVA` e le collaborazioni `REVOCATA` ancora conservate.
-- Una collaborazione `REVOCATA` può essere ripristinata soltanto entro 30 giorni, riutilizzando la stessa riga.
-- Dopo l'eliminazione della riga scaduta, un eventuale nuovo invito può creare una nuova riga per la stessa coppia utente-veicolo.
-- L'eliminazione automatica deve riguardare esclusivamente le condivisioni revocate da oltre 30 giorni.
+- Il ruolo deve essere esclusivamente `COLLABORATORE`.
+- Lo stato deve essere esclusivamente `IN_ATTESA`, `ATTIVA` o `REVOCATA`.
+- `data_invito` è obbligatoria.
+- `data_inizio` è `NULL` per gli inviti `IN_ATTESA` e viene valorizzata all'attivazione.
+- `data_fine` è valorizzata alla revoca e torna `NULL` in caso di ripristino.
+- Una collaborazione `REVOCATA` può essere ripristinata entro 30 giorni, riutilizzando la stessa riga.
+- Gli inviti `IN_ATTESA` possono essere annullati dal proprietario e scadono automaticamente dopo 30 giorni.
+- Le righe `IN_ATTESA` scadute e quelle `REVOCATA` da oltre 30 giorni vengono eliminate automaticamente.
+- Dopo l'eliminazione di una riga è possibile creare un nuovo invito per la stessa coppia utente-veicolo.
+- L'eliminazione della condivisione non deve comportare l'eliminazione dei dati del veicolo.
+
 
 ### 2.4 ALIMENTAZIONE
 
