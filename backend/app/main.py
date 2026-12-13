@@ -11,7 +11,7 @@ app = FastAPI(
     version = "1.0.0"
 )
 
-@app.get("/healt", tags=["Health"])
+@app.get("/health", tags=["Health"])
 async def healt_check():
     return {
         "status": "ok",
