@@ -1,13 +1,20 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Date, ForeignKey, Numeric, String
+from sqlalchemy import Date, ForeignKey, Numeric, String, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
 class Spesa(Base):
     __tablename__ = "spesa"
+
+    __table_args__ = (
+        CheckConstraint(
+            "importo >= 0",
+            name="ck_spesa_importo_non_negativo"
+        )
+    )
 
     id_spesa: Mapped[int] = mapped_column(
         primary_key=True,
