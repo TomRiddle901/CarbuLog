@@ -1,7 +1,7 @@
 # Modello dei dati – CarbuLog
 
 **Percorso:** `backend/docs/database/data-model.md`  
-**Stato:** Progettazione e implementazione ORM in corso  
+**Stato:** Modello dati definito, modelli ORM implementati e verificati; migrazione iniziale non ancora generata  
 **Database previsto:** MariaDB  
 **ORM:** SQLAlchemy 2  
 **Gestione delle migrazioni:** Alembic
@@ -83,7 +83,7 @@ Gestisce la condivisione dei veicoli tra utenti diversi dal proprietario.
 | id_condivisione | INT | PK | Identificativo della condivisione |
 | utente_id | INT | FK, NOT NULL | Utente che riceve la condivisione |
 | veicolo_id | INT | FK, NOT NULL | Veicolo condiviso |
-| ruolo | VARCHAR | NOT NULL, DEFAULT 'COLLABORATORE' | Ruolo assegnato |
+| ruolo | VARCHAR | NOT NULL, DEFAULT ORM 'COLLABORATORE' | Ruolo assegnato |
 | stato | VARCHAR | NOT NULL | Stato della condivisione |
 | data_invito | DATETIME | NOT NULL | Data e ora di invio dell'invito |
 | data_inizio | DATETIME | NULL | Data e ora di attivazione della collaborazione |
@@ -94,6 +94,8 @@ Il sistema prevede esclusivamente il ruolo:
 - `COLLABORATORE`
 
 Il valore del ruolo è inoltre controllato da un vincolo CHECK che ammette esclusivamente `COLLABORATORE`.
+
+Il valore predefinito `COLLABORATORE` viene applicato da SQLAlchemy a livello applicativo e non costituisce un default definito direttamente nel database.
 
 Il proprietario del veicolo non viene inserito tra i collaboratori, poiché dispone già dei permessi completi attraverso la proprietà del veicolo.
 
@@ -226,7 +228,6 @@ La cancellazione di una condivisione è distinta dalla cancellazione di un accou
 - Le righe `IN_ATTESA` scadute e quelle `REVOCATA` da oltre 30 giorni vengono eliminate automaticamente.
 - Dopo l'eliminazione di una riga è possibile creare un nuovo invito per la stessa coppia utente-veicolo.
 - L'eliminazione della condivisione non deve comportare l'eliminazione dei dati del veicolo.
-
 
 ### 2.4 ALIMENTAZIONE
 
@@ -755,7 +756,24 @@ L'entità RIFORNIMENTO comprende sia i rifornimenti di carburante sia le ricaric
 
 **CATEGORIA_SPESA**
 
-La relazione ricorsiva tramite `
+La relazione ricorsiva tramite `categoria_padre_id` consente di organizzare le categorie in una gerarchia con un massimo di due livelli: categorie principali e relative sottocategorie.
+
+**VEICOLO – SPESA, MANUTENZIONE E PROMEMORIA**
+
+Ogni spesa, intervento di manutenzione e promemoria è associato a un solo veicolo e a un utente che ha registrato o creato il relativo elemento.
+
+### 4.2 Regole di cancellazione
+
+Le relazioni tra le entità prevedono le seguenti regole di integrità referenziale:
+
+- L'eliminazione di un veicolo comporta l'eliminazione dei dati a esso associati nelle tabelle VEICOLO_ALIMENTAZIONE, CONDIVISIONE, RIFORNIMENTO, SPESA, MANUTENZIONE e PROMEMORIA (`ON DELETE CASCADE`).
+- L'eliminazione di un utente proprietario di uno o più veicoli viene impedita (`ON DELETE RESTRICT`).
+- L'eliminazione di un utente che ha registrato rifornimenti, spese, interventi di manutenzione o promemoria viene impedita finché esistono registrazioni a lui associate (`ON DELETE RESTRICT`).
+- L'eliminazione di un utente comporta l'eliminazione delle sue righe in CONDIVISIONE (`ON DELETE CASCADE`).
+- L'eliminazione di una categoria viene impedita se presenta sottocategorie o spese associate (`ON DELETE RESTRICT`).
+- L'eliminazione di un tipo di alimentazione viene impedita se è utilizzato da un veicolo o da un rifornimento (`ON DELETE RESTRICT`).
+
+L'eliminazione di una condivisione non comporta l'eliminazione del veicolo né dei relativi dati.
 
 ## 5. Vincoli di integrità e controlli applicativi
 
