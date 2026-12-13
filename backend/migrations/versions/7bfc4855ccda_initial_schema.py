@@ -1,8 +1,8 @@
 """initial_schema
 
-Revision ID: 0d69c16b31c8
+Revision ID: 7bfc4855ccda
 Revises: 
-Create Date: 2026-12-13 15:33:29.702749
+Create Date: 2026-12-13 15:36:55.464223
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '0d69c16b31c8'
+revision: str = '7bfc4855ccda'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -31,7 +31,7 @@ def upgrade() -> None:
     op.create_table('categoria_spesa',
     sa.Column('id_categoria', sa.Integer(), autoincrement=True, nullable=False),
     sa.Column('categoria_padre_id', sa.Integer(), nullable=True),
-    sa.Column('nome', sa.String(length=20), nullable=False),
+    sa.Column('nome', sa.String(length=200), nullable=False),
     sa.Column('descrizione', sa.Text(), nullable=True),
     sa.ForeignKeyConstraint(['categoria_padre_id'], ['categoria_spesa.id_categoria'], ondelete='RESTRICT'),
     sa.PrimaryKeyConstraint('id_categoria'),
