@@ -1,7 +1,7 @@
 # Modello dei dati – CarbuLog
 
 **Percorso:** `backend/docs/database/data-model.md`  
-**Stato:** Modello dati definito, modelli ORM implementati e verificati; migrazione iniziale non ancora generata  
+**Stato:** modello dati definito, modelli ORM implementati e verificati, migrazione iniziale generata e applicata. Schema MariaDB verificato tramite ispezione delle dieci tabelle e confronto Alembic (`No new upgrade operations detected`).
 **Database previsto:** MariaDB  
 **ORM:** SQLAlchemy 2  
 **Gestione delle migrazioni:** Alembic
