@@ -480,18 +480,28 @@ Contiene le spese sostenute per i veicoli.
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
 | id_spesa | INT | PK | Identificativo della spesa |
-| veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
-| utente_id | INT | FK, NOT NULL | Utente che registra la spesa |
-| categoria_id | INT | FK, NOT NULL | Categoria della spesa |
-| importo | DECIMAL(12,2) | NOT NULL | Importo della spesa |
+| veicolo_id | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
+| utente_id | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente che registra la spesa |
+| categoria_id | INT | FK, NOT NULL, ON DELETE RESTRICT | Categoria della spesa |
+| importo | DECIMAL(12,2) | NOT NULL, CHECK >= 0 | Importo della spesa |
 | data_spesa | DATE | NOT NULL | Data della spesa |
-| descrizione | VARCHAR | NOT NULL | Descrizione della spesa |
+| descrizione | VARCHAR | NULL | Descrizione della spesa |
 
 Ogni spesa è associata a un veicolo, a un utente e a una categoria.
 
 L'importo viene memorizzato con due cifre decimali, adeguate alla registrazione degli importi in euro.
 
-I controlli relativi ai valori ammessi per l'importo e ai permessi di registrazione e modifica dovranno essere definiti e applicati durante l'implementazione.
+Il modello ORM definisce il vincolo CHECK `ck_spesa_importo_non_negativo`, che impedisce l'inserimento di importi inferiori a zero.
+
+#### 2.8.1 Vincoli di cancellazione
+
+Le relazioni con le altre entità prevedono le seguenti regole:
+
+- L'eliminazione di un veicolo comporta l'eliminazione delle spese a esso associate (`ON DELETE CASCADE`).
+- L'eliminazione di un utente che ha registrato delle spese viene impedita finché tali registrazioni esistono (`ON DELETE RESTRICT`).
+- L'eliminazione di una categoria viene impedita finché è utilizzata da una o più spese (`ON DELETE RESTRICT`).
+
+Queste regole preservano l'integrità referenziale dei dati.
 
 ### 2.9 MANUTENZIONE
 
