@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -6,6 +6,14 @@ from app.database.base import Base
 
 class CategoriaSpesa(Base):
     __tablename__ = "categoria_spesa"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "categoria_padre_id",
+            "nome",
+            name="uq_categoria_spesa_padre_nome"
+        ),
+    )
 
     id_categoria: Mapped[int] = mapped_column(
         primary_key=True,
