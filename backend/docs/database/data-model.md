@@ -510,20 +510,27 @@ Contiene gli interventi di manutenzione effettuati sui veicoli.
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
 | id_manutenzione | INT | PK | Identificativo della manutenzione |
-| veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
-| utente_id | INT | FK, NOT NULL | Utente che registra l'intervento |
-| tipo | VARCHAR | NOT NULL | Tipologia dell'intervento |
-| descrizione | VARCHAR | NOT NULL | Descrizione dell'intervento |
-| data_intervento | DATE | NOT NULL | Data dell'intervento |
+| veicolo_id | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
+| utente_id | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente che registra l'intervento |
+| tipo | VARCHAR | NULL | Tipologia dell'intervento |
+| descrizione | VARCHAR | NULL | Descrizione dell'intervento |
+| data_intervento | DATE | NULL | Data dell'intervento |
 | chilometraggio | INT | NULL | Chilometraggio al momento dell'intervento |
-| costo | DECIMAL(12,2) | NULL | Costo dell'intervento |
+| costo | DECIMAL(12,2) | NULL, CHECK >= 0 | Costo dell'intervento |
 | prossima_scadenza | DATE | NULL | Data della prossima scadenza |
 
 Questa entità consente di registrare gli interventi di manutenzione associati a ciascun veicolo.
 
-Il costo viene memorizzato con due cifre decimali.
+Il costo viene memorizzato con due cifre decimali. Se valorizzato, deve essere maggiore o uguale a zero. Il modello ORM definisce il vincolo CHECK `ck_manutenzione_costo_non_negativo`, che impedisce l'inserimento di costi negativi.
 
-La gestione delle scadenze basate sul chilometraggio, oltre che sulla data, dovrà essere approfondita in una fase successiva.
+#### 2.9.1 Vincoli di cancellazione
+
+Le relazioni con le altre entità prevedono le seguenti regole:
+
+- L'eliminazione di un veicolo comporta l'eliminazione degli interventi di manutenzione a esso associati (`ON DELETE CASCADE`).
+- L'eliminazione di un utente che ha registrato interventi viene impedita finché tali registrazioni esistono (`ON DELETE RESTRICT`).
+
+La gestione di eventuali scadenze basate sul chilometraggio, oltre che sulla data, dovrà essere approfondita in una fase successiva.
 
 ### 2.10 PROMEMORIA
 
