@@ -22,11 +22,11 @@ class Condivisione(Base):
             name="uq_condivisione_utente_veicolo"
         ),
         CheckConstraint(
-            "ruolo = 'COLLABORATORE",
+            "ruolo = 'COLLABORATORE'",
             name="ck_condivisione_ruolo"
         ),
         CheckConstraint(
-            "stato IN ('ATTESA', 'ATTIVA', 'REVOCATA')",
+            "stato IN ('IN_ATTESA', 'ATTIVA', 'REVOCATA')",
             name="ck_condivisione_stato"
         )
     )
