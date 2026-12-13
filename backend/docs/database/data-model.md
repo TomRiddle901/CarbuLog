@@ -539,17 +539,31 @@ Contiene i promemoria associati ai veicoli.
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
 | id_promemoria | INT | PK | Identificativo del promemoria |
-| veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
-| utente_id | INT | FK, NOT NULL | Utente che crea il promemoria |
-| titolo | VARCHAR | NOT NULL | Titolo del promemoria |
-| descrizione | VARCHAR | NULL | Descrizione |
+| veicolo_id | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
+| utente_id | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente che crea il promemoria |
+| descrizione | VARCHAR | NULL | Descrizione del promemoria |
 | data_scadenza | DATE | NULL | Scadenza basata sulla data |
 | chilometraggio_scadenza | INT | NULL | Scadenza basata sul chilometraggio |
-| stato | VARCHAR | NOT NULL | Stato del promemoria |
+| stato | VARCHAR | NOT NULL, CHECK | Stato del promemoria |
 
-Un promemoria può essere associato a una scadenza temporale oppure a un chilometraggio.
+Un promemoria può avere una scadenza temporale, una scadenza basata sul chilometraggio oppure entrambe.
 
-I valori ammessi per `stato` e le regole di gestione dei promemoria dovranno essere definiti in fase di progettazione applicativa.
+Almeno una tra `data_scadenza` e `chilometraggio_scadenza` deve essere valorizzata. Il modello ORM definisce il vincolo CHECK `ck_promemoria_almeno_una_scadenza`, che impedisce la creazione di promemoria privi di entrambe le scadenze.
+
+Il campo `stato` ammette esclusivamente i seguenti valori:
+
+- `ATTIVO`: promemoria ancora da completare.
+- `COMPLETATO`: attività associata al promemoria completata.
+- `ARCHIVIATO`: promemoria archiviato.
+
+Il modello ORM definisce il vincolo CHECK `ck_promemoria_stato` per limitare il campo ai valori ammessi.
+
+#### 2.10.1 Vincoli di cancellazione
+
+Le relazioni con le altre entità prevedono le seguenti regole:
+
+- L'eliminazione di un veicolo comporta l'eliminazione dei promemoria a esso associati (`ON DELETE CASCADE`).
+- L'eliminazione di un utente che ha creato promemoria viene impedita finché tali registrazioni esistono (`ON DELETE RESTRICT`).
 
 ## 3. Relazioni tra le entità
 
