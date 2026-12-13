@@ -5,6 +5,20 @@ from sqlalchemy import create_engine, pool
 from app.core.config import settings
 from app.database.base import Base
 
+# Importazione esplicita di tutti i modelli ORM.
+# Necessaria affinché SQLAlchemy registri tutte le tabelle
+# all'interno di Base.metadata prima dell'autogenerazione.
+from app.models.alimentazione import Alimentazione
+from app.models.categoria_spesa import CategoriaSpesa
+from app.models.condivisione import Condivisione
+from app.models.manutenzione import Manutenzione
+from app.models.promemoria import Promemoria
+from app.models.rifornimento import Rifornimento
+from app.models.spesa import Spesa
+from app.models.utente import Utente
+from app.models.veicolo import Veicolo
+from app.models.veicolo_alimentazione import VeicoloAlimentazione
+
 # Configurazione di Alembic
 config = context.config
 
