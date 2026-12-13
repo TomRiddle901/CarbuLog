@@ -12,5 +12,5 @@ class UtenteResponse(BaseModel):
 
     id_utete: int
     nome: str
-    email: str
+    email: EmailStr
     data_creazione: datetime
