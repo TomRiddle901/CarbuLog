@@ -759,35 +759,125 @@ La relazione ricorsiva tramite `
 
 ## 5. Vincoli di integrità e controlli applicativi
 
-Oltre ai vincoli dichiarati sulle singole colonne, il backend dovrà verificare le seguenti condizioni:
+Il database e il backend collaborano per garantire la coerenza dei dati, il rispetto delle relazioni tra le entità e l'applicazione delle regole di accesso.
 
-1. Un veicolo deve essere associato a un proprietario esistente.
-2. Un veicolo deve avere almeno un'alimentazione.
-3. Un utente non può essere proprietario e collaboratore dello stesso veicolo.
-4. Deve esistere al massimo una riga CONDIVISIONE per ogni coppia `utente_id` e `veicolo_id`, indipendentemente dallo stato.
-5. Il campo `stato` di CONDIVISIONE deve ammettere esclusivamente `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
-6. L'accettazione di un invito porta la condivisione da `IN_ATTESA` ad `ATTIVA`.
-7. La revoca porta la condivisione ad `REVOCATA` e blocca immediatamente ulteriori operazioni sul veicolo.
-8. Una collaborazione `REVOCATA` può essere ripristinata entro 30 giorni utilizzando la stessa riga; il ripristino imposta `stato` ad `ATTIVA`, `data_inizio` alla data del ripristino e `data_fine` a `NULL`.
-9. Le condivisioni `REVOCATA` non ripristinate entro 30 giorni devono essere eliminate automaticamente.
-10. L'eliminazione di una condivisione non deve comportare l'eliminazione dei dati del veicolo.
-11. Un nuovo invito successivo alla scadenza dei 30 giorni deve creare una nuova riga di CONDIVISIONE, inizialmente `IN_ATTESA`.
-12. Le operazioni di un collaboratore devono rispettare i permessi assegnati.
-13. Un rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
-14. La quantità deve rispettare le regole previste per la tipologia di alimentazione.
-15. Il campo `tipo_ricarica` deve essere utilizzato esclusivamente per le ricariche elettriche.
-16. Gli importi e le quantità non devono assumere valori negativi.
-17. Il chilometraggio deve essere coerente con i dati registrati.
-18. Una spesa deve essere associata a una categoria esistente.
-19. Le relazioni tra le tabelle devono rispettare i vincoli di integrità referenziale.
+I controlli sono suddivisi tra vincoli implementati a livello di database e validazioni affidate al backend.
 
-I controlli relativi alle autorizzazioni e alle condizioni dipendenti da più attributi vengono implementati nel backend. Non è sufficiente affidarsi ai soli vincoli delle colonne del database.
+### 5.1 Vincoli implementati a livello di database
 
-I controlli sui valori numerici, compreso il divieto di importi e quantità negativi, dovranno essere verificati e implementati attraverso opportuni vincoli del database e validazioni applicative. La loro presenza effettiva nei modelli ORM deve essere verificata prima della generazione della migrazione.
+I modelli ORM definiscono i seguenti vincoli di integrità.
 
-L'eliminazione automatica delle condivisioni scadute dovrà essere eseguita da un processo periodico del backend, che individua le righe revocate da oltre 30 giorni e le elimina.
+**Condivisioni**
 
-L'eliminazione deve interessare esclusivamente la riga della tabella CONDIVISIONE. Non deve propagarsi alle registrazioni associate al veicolo.
+- Il campo `ruolo` di CONDIVISIONE ammette esclusivamente il valore `COLLABORATORE`, attraverso il vincolo CHECK `ck_condivisione_ruolo`.
+- Il campo `stato` ammette esclusivamente `IN_ATTESA`, `ATTIVA` e `REVOCATA`, attraverso il vincolo CHECK `ck_condivisione_stato`.
+- Deve esistere al massimo una riga CONDIVISIONE per ogni coppia `utente_id` e `veicolo_id`, indipendentemente dallo stato. Il vincolo UNIQUE `uq_condivisione_utente_veicolo` garantisce questa condizione.
+
+**Rifornimenti**
+
+- Il campo `completamento` ammette esclusivamente `COMPLETO`, `PARZIALE` e `NON_SPECIFICATO`, attraverso il vincolo CHECK `ck_rifornimento_completamento`.
+- Il campo `metodo_pagamento` può essere NULL oppure assumere uno dei valori `CONTANTI`, `CARTA`, `APP`, `ALTRO` e `NON_SPECIFICATO`, attraverso il vincolo CHECK `ck_rifornimento_metodo_pagamento`.
+- Il campo `tipo_ricarica` può essere NULL oppure assumere uno dei valori `CASA` e `COLONNINA`, attraverso il vincolo CHECK `ck_rifornimento_tipo_ricarica`.
+- `importo_totale` non può essere negativo, attraverso il vincolo CHECK `ck_rifornimento_importo_non_negativo`.
+- `quantita`, quando valorizzata, non può essere negativa, attraverso il vincolo CHECK `ck_rifornimento_quantita_non_negativa`.
+- `prezzo_unitario`, quando valorizzato, non può essere negativo, attraverso il vincolo CHECK `ck_rifornimento_prezzo_unitario_non_negativo`.
+
+**Spese**
+
+- L'importo di una spesa non può essere negativo, attraverso il vincolo CHECK `ck_spesa_importo_non_negativo`.
+
+**Manutenzioni**
+
+- Il costo di una manutenzione, quando valorizzato, non può essere negativo, attraverso il vincolo CHECK `ck_manutenzione_costo_non_negativo`.
+
+**Promemoria**
+
+- Il campo `stato` ammette esclusivamente `ATTIVO`, `COMPLETATO` e `ARCHIVIATO`, attraverso il vincolo CHECK `ck_promemoria_stato`.
+- Ogni promemoria deve avere almeno una scadenza valorizzata tra `data_scadenza` e `chilometraggio_scadenza`, attraverso il vincolo CHECK `ck_promemoria_almeno_una_scadenza`.
+
+**Categorie di spesa**
+
+- Il vincolo UNIQUE `uq_categoria_spesa_padre_nome` garantisce l'unicità della combinazione tra `categoria_padre_id` e `nome`.
+
+L'unicità delle categorie principali, per le quali `categoria_padre_id` è NULL, deve essere controllata anche dal backend. MariaDB consente infatti la presenza di più valori NULL in una colonna coinvolta in un vincolo UNIQUE composto.
+
+**Integrità referenziale**
+
+Le chiavi esterne garantiscono l'esistenza dei record collegati e applicano le regole di cancellazione definite nel modello:
+
+- VEICOLO verso CONDIVISIONE, VEICOLO_ALIMENTAZIONE, RIFORNIMENTO, SPESA, MANUTENZIONE e PROMEMORIA: `ON DELETE CASCADE`.
+- UTENTE verso VEICOLO: `ON DELETE RESTRICT`.
+- UTENTE verso CONDIVISIONE: `ON DELETE CASCADE`.
+- UTENTE verso RIFORNIMENTO, SPESA, MANUTENZIONE e PROMEMORIA: `ON DELETE RESTRICT`.
+- CATEGORIA_SPESA verso le proprie sottocategorie e verso SPESA: `ON DELETE RESTRICT`.
+- ALIMENTAZIONE verso VEICOLO_ALIMENTAZIONE e RIFORNIMENTO: `ON DELETE RESTRICT`.
+
+### 5.2 Controlli affidati al backend
+
+Alcune regole non possono essere garantite esclusivamente attraverso i vincoli delle singole colonne o delle chiavi esterne. Devono quindi essere verificate dal backend.
+
+**Veicoli e alimentazioni**
+
+1. Ogni veicolo deve essere associato a un proprietario esistente.
+2. Ogni veicolo deve avere almeno un tipo di alimentazione associato.
+3. Un utente non può essere contemporaneamente proprietario e collaboratore dello stesso veicolo.
+
+**Condivisioni e autorizzazioni**
+
+4. L'accettazione di un invito deve portare la condivisione dallo stato `IN_ATTESA` allo stato `ATTIVA`.
+5. La revoca di una collaborazione deve impostare lo stato `REVOCATA`, valorizzare `data_fine` e bloccare immediatamente ulteriori operazioni del collaboratore sul veicolo.
+6. Una collaborazione `REVOCATA` può essere ripristinata entro 30 giorni utilizzando la stessa riga. Il ripristino imposta `stato` ad `ATTIVA`, aggiorna `data_inizio` alla data del ripristino e riporta `data_fine` a NULL.
+7. Gli inviti in stato `IN_ATTESA` possono essere annullati dal proprietario, eliminando la relativa riga.
+8. Gli inviti ancora in attesa scadono automaticamente dopo 30 giorni dalla data di invio. La relativa riga deve essere eliminata e l'invito non deve più poter essere accettato.
+9. Le collaborazioni in stato `REVOCATA` non ripristinate entro 30 giorni devono essere eliminate automaticamente.
+10. Dopo l'eliminazione di una condivisione scaduta, un nuovo invito per la stessa coppia utente-veicolo deve creare una nuova riga in stato `IN_ATTESA`.
+11. Le operazioni dei collaboratori devono rispettare i permessi definiti nella sezione 2.3.1. Il proprietario mantiene i permessi completi sul veicolo; il collaboratore può inserire rifornimenti e modificare esclusivamente i propri rifornimenti, senza poterli eliminare o modificare i dati del veicolo.
+12. L'eliminazione di una condivisione non deve comportare l'eliminazione del veicolo né dei dati a esso associati.
+
+**Rifornimenti**
+
+13. Ogni rifornimento deve riferirsi a un veicolo, a un utente e a un tipo di alimentazione esistenti.
+14. La quantità e l'unità di misura devono rispettare le regole previste per la tipologia di alimentazione.
+15. Per le alimentazioni non elettriche, `tipo_ricarica` deve essere NULL. Per l'alimentazione `ELETTRICO` può essere NULL oppure assumere i valori `CASA` e `COLONNINA`.
+16. Il backend deve verificare la coerenza tra il tipo di alimentazione del rifornimento e le caratteristiche del veicolo.
+17. Il chilometraggio deve essere coerente con i dati registrati. La specifica completa delle regole per la gestione di eventuali correzioni del chilometraggio dovrà essere definita in una fase successiva.
+
+**Categorie di spesa**
+
+18. La gerarchia delle categorie deve rispettare la profondità massima di due livelli: categoria principale e sottocategoria.
+19. I nomi delle categorie principali devono essere univoci.
+20. Le sottocategorie devono avere un nome univoco all'interno della stessa categoria principale.
+
+### 5.3 Processi automatici per le condivisioni
+
+La gestione delle scadenze delle condivisioni richiede un processo periodico automatico eseguito dal backend.
+
+Il processo dovrà individuare ed eliminare:
+
+- Le righe CONDIVISIONE in stato `IN_ATTESA` con `data_invito` antecedente a 30 giorni.
+- Le righe CONDIVISIONE in stato `REVOCATA` con `data_fine` antecedente a 30 giorni.
+
+Il processo deve eliminare esclusivamente le righe della tabella CONDIVISIONE, senza propagare la cancellazione ai veicoli o ai dati associati.
+
+La tecnologia da utilizzare per l'esecuzione periodica del processo sarà definita durante l'implementazione del backend.
+
+### 5.4 Stato di implementazione dei vincoli
+
+I vincoli CHECK, UNIQUE e le chiavi esterne descritti in questa sezione sono già stati definiti nei modelli ORM e sottoposti a verifiche strutturali.
+
+Sono stati verificati:
+
+- La presenza delle dieci entità ORM.
+- La configurazione delle relazioni tra i modelli.
+- Le chiavi primarie e i vincoli di unicità.
+- I vincoli CHECK relativi agli stati, ai valori ammessi e ai campi numerici.
+- La nullabilità delle colonne.
+- I tipi e la precisione dei campi numerici.
+- Le 16 chiavi esterne e le rispettive regole `ON DELETE`.
+
+I controlli applicativi descritti nella sezione 5.2 e il processo periodico descritto nella sezione 5.3 dovranno essere realizzati e verificati durante lo sviluppo del backend.
+
+La generazione e l'applicazione della prima migrazione Alembic saranno effettuate dopo il completamento e la verifica dell'allineamento tra modello dati, modelli ORM e documentazione.
 
 ## 6. Decisioni progettuali
 
