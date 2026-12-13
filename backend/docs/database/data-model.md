@@ -594,7 +594,9 @@ La relazione tra VEICOLO e ALIMENTAZIONE è anch'essa di tipo molti-a-molti ed �
 
 ## 4. Diagramma ER
 
-Il seguente diagramma rappresenta il modello aggiornato, senza il ruolo LETTORE e senza l'entità AUDIT_LOG.
+Il seguente diagramma rappresenta il modello aggiornato del database CarbuLog. Sono stati esclusi il ruolo `LETTORE` e l'entità `AUDIT_LOG`, non più previsti dal progetto.
+
+Il diagramma rappresenta le entità, i principali attributi, le chiavi primarie (PK), le chiavi esterne (FK), i vincoli di unicità (UK) e le relazioni tra le entità.
 
 ```mermaid
 erDiagram
@@ -624,7 +626,8 @@ erDiagram
         int veicolo_id FK
         string ruolo "COLLABORATORE"
         string stato
-        datetime data_inizio
+        datetime data_invito
+        datetime data_inizio "NULL"
         datetime data_fine "NULL"
     }
 
@@ -646,8 +649,8 @@ erDiagram
         datetime data_ora
         int tipo_alimentazione FK
         decimal importo_totale
-        decimal quantita "Condizionale"
-        string unita_misura "Condizionale"
+        decimal quantita "NULL"
+        string unita_misura "NULL"
         decimal prezzo_unitario "NULL"
         int chilometraggio
         decimal km_ultimo_rifornimento "NULL"
@@ -656,7 +659,7 @@ erDiagram
         string distributore "NULL"
         string indirizzo "NULL"
         string identificativo_colonnina "NULL"
-        string tipo_ricarica "Solo elettrico"
+        string tipo_ricarica "NULL"
         text note "NULL"
         datetime created_at
         datetime updated_at
@@ -664,9 +667,9 @@ erDiagram
 
     CATEGORIA_SPESA {
         int id_categoria PK
-        int categoria_padre_id FK
+        int categoria_padre_id FK "NULL"
         string nome
-        string descrizione
+        string descrizione "NULL"
     }
 
     SPESA {
@@ -676,29 +679,28 @@ erDiagram
         int categoria_id FK
         decimal importo
         date data_spesa
-        string descrizione
+        string descrizione "NULL"
     }
 
     MANUTENZIONE {
         int id_manutenzione PK
         int veicolo_id FK
         int utente_id FK
-        string tipo
-        string descrizione
-        date data_intervento
-        int chilometraggio
-        decimal costo
-        date prossima_scadenza
+        string tipo "NULL"
+        string descrizione "NULL"
+        date data_intervento "NULL"
+        int chilometraggio "NULL"
+        decimal costo "NULL"
+        date prossima_scadenza "NULL"
     }
 
     PROMEMORIA {
         int id_promemoria PK
         int veicolo_id FK
         int utente_id FK
-        string titolo
-        string descrizione
-        date data_scadenza
-        int chilometraggio_scadenza
+        string descrizione "NULL"
+        date data_scadenza "NULL"
+        int chilometraggio_scadenza "NULL"
         string stato
     }
 
@@ -725,7 +727,35 @@ erDiagram
     UTENTE ||--o{ PROMEMORIA : Crea
 ```
 
-Il ciclo di vita delle condivisioni, descritto nella sezione 2.3.1, è gestito attraverso gli attributi `stato`, `data_inizio` e `data_fine`. Non richiede l'introduzione di nuove entità o relazioni nel diagramma ER.
+### 4.1 Note sulle relazioni e sui vincoli
+
+**UTENTE – VEICOLO**
+
+Ogni veicolo appartiene a un unico proprietario, identificato dall'attributo `proprietario_id`. Un utente può possedere più veicoli.
+
+**UTENTE – CONDIVISIONE – VEICOLO**
+
+La tabella CONDIVISIONE realizza la relazione tra gli utenti e i veicoli condivisi. Ogni condivisione riguarda un solo utente e un solo veicolo.
+
+Il ruolo previsto è esclusivamente `COLLABORATORE`. Lo stato della condivisione può assumere i valori `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
+
+La coppia `utente_id` e `veicolo_id` è univoca: può esistere al massimo una riga di condivisione per la stessa coppia di utenti e veicoli.
+
+Il ciclo di vita delle condivisioni, descritto nella sezione 2.3.1, è gestito attraverso gli attributi `stato`, `data_invito`, `data_inizio` e `data_fine`. Non richiede l'introduzione di nuove entità o relazioni nel diagramma ER.
+
+**VEICOLO – VEICOLO_ALIMENTAZIONE – ALIMENTAZIONE**
+
+La tabella VEICOLO_ALIMENTAZIONE realizza una relazione molti-a-molti tra VEICOLO e ALIMENTAZIONE. Ogni veicolo deve avere almeno un tipo di alimentazione associato; uno stesso tipo di alimentazione può essere utilizzato da più veicoli.
+
+**VEICOLO – RIFORNIMENTO**
+
+Ogni rifornimento appartiene a un solo veicolo ed è registrato da un utente. Il tipo di alimentazione utilizzato è identificato tramite una chiave esterna verso ALIMENTAZIONE.
+
+L'entità RIFORNIMENTO comprende sia i rifornimenti di carburante sia le ricariche elettriche.
+
+**CATEGORIA_SPESA**
+
+La relazione ricorsiva tramite `
 
 ## 5. Vincoli di integrità e controlli applicativi
 
