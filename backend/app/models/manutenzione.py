@@ -1,12 +1,25 @@
 from datetime import date
 from decimal import Decimal
-from sqlalchemy import Date, ForeignKey, Integer, Numeric, String
+from sqlalchemy import (
+    Date,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    CheckConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
 class Manutenzione(Base):
     __tablename__ = "manutenzione"
+
+    __table_args__ = (
+        CheckConstraint(
+            "costo IS NULL OR costo >= 0",
+            name="ck_manutenzione_costo_non_negativo"
+        ),
+    )
 
     id_manutenzione: Mapped[int] = mapped_column(
         primary_key=True,
