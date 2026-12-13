@@ -1,8 +1,8 @@
-
 # Python bytecode
 __pycache__/
 *.py[cod]
 *$py.class
+*.pyc
 
 # Virtual environments
 .venv/
@@ -55,3 +55,6 @@ dist/
 *.tmp
 *.bak
 .DS_Store
+
+# Files personali
+Avviare server FASTAPI.sh
