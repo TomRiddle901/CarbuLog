@@ -991,21 +991,69 @@ Restano tuttavia alcuni aspetti da approfondire e completare durante le successi
 
 Gli aspetti sopra elencati non modificano le decisioni già adottate per il modello dati e i vincoli ORM, salvo eventuali successive revisioni progettuali.
 
-## 8. Implementazione futura
+## 8. Stato dell'implementazione e attività successive
 
-Il modello descritto costituisce la base per la realizzazione delle classi ORM tramite SQLAlchemy 2.
+Il modello dati descritto in questo documento è stato tradotto in classi ORM utilizzando SQLAlchemy 2.
 
-La procedura prevista sarà:
+### 8.1 Modelli ORM realizzati
 
-1. Creazione delle classi ORM corrispondenti alle entità.
-2. Definizione delle chiavi primarie e delle chiavi esterne.
-3. Definizione delle relazioni tra i modelli.
-4. Definizione dei vincoli di integrità.
-5. Implementazione delle regole di autorizzazione, dei tre stati della condivisione e delle relative transizioni.
-6. Configurazione del processo periodico di eliminazione delle condivisioni scadute.
-7. Configurazione di Alembic per il rilevamento dei modelli.
-8. Generazione e verifica della prima migrazione.
-9. Applicazione della migrazione al database MariaDB.
-10. Verifica delle tabelle e dei vincoli creati.
+Sono state implementate le seguenti dieci entità:
 
-Le migrazioni dovranno essere generate soltanto dopo aver completato e verificato il modello dei dati.
+1. UTENTE
+2. VEICOLO
+3. CONDIVISIONE
+4. ALIMENTAZIONE
+5. VEICOLO_ALIMENTAZIONE
+6. RIFORNIMENTO
+7. CATEGORIA_SPESA
+8. SPESA
+9. MANUTENZIONE
+10. PROMEMORIA
+
+Per ciascun modello sono stati definiti gli attributi, i tipi di dato, la nullabilità, le chiavi primarie, le chiavi esterne e i vincoli previsti dal modello progettuale.
+
+Sono state inoltre configurate le relazioni tra i modelli e le relative regole di integrità referenziale.
+
+### 8.2 Configurazione e verifiche ORM
+
+I modelli ORM sono stati sottoposti a verifiche strutturali che hanno riguardato:
+
+- Caricamento di tutte le entità.
+- Configurazione delle relazioni e dei mapper SQLAlchemy.
+- Verifica delle chiavi primarie e dei vincoli UNIQUE.
+- Verifica dei vincoli CHECK.
+- Verifica della nullabilità delle colonne.
+- Verifica dei tipi numerici e della relativa precisione.
+- Verifica delle chiavi esterne e delle regole `ON DELETE`.
+- Verifica dei valori predefiniti e dei comportamenti di aggiornamento automatico.
+
+Le verifiche strutturali sono state completate con esito positivo.
+
+### 8.3 Configurazione di Alembic
+
+Alembic è stato inizializzato e configurato per utilizzare i metadati dei modelli SQLAlchemy.
+
+La configurazione prevede:
+
+- Recupero dell'URL di connessione al database dalla configurazione del backend.
+- Utilizzo di `Base.metadata` come riferimento per il rilevamento delle strutture ORM.
+- Abilitazione del confronto dei tipi di dato tramite `compare_type=True`.
+- Esecuzione dei comandi Alembic all'interno del container Docker del backend.
+
+La connessione tra Alembic e il database MariaDB è stata verificata. Non è ancora stata generata né applicata una migrazione iniziale.
+
+### 8.4 Attività successive
+
+Le successive attività previste sono:
+
+1. Completamento della verifica di coerenza tra documentazione, modello ER e modelli ORM.
+2. Eventuali correzioni dei modelli ORM conseguenti alla verifica.
+3. Generazione della prima migrazione Alembic.
+4. Revisione del file di migrazione generato e verifica delle tabelle, delle chiavi esterne e dei vincoli.
+5. Applicazione della migrazione al database MariaDB.
+6. Verifica della struttura effettivamente creata nel database.
+7. Implementazione dei controlli applicativi, delle autorizzazioni e delle transizioni degli stati delle condivisioni.
+8. Implementazione del processo periodico di eliminazione delle condivisioni scadute.
+9. Realizzazione dei test automatici per verificare il comportamento del database e del backend.
+
+La prima migrazione dovrà essere generata soltanto dopo aver completato e verificato l'allineamento tra documentazione, modello dati e modelli ORM.
