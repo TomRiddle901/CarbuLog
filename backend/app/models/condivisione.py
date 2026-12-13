@@ -67,6 +67,11 @@ class Condivisione(Base):
         nullable=True
     )
 
+    data_invito: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False
+    )
+
     utente = relationship("Utente")
 
     veicolo = relationship("Veicolo")
