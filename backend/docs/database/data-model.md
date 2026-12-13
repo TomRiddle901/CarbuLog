@@ -428,15 +428,50 @@ Contiene le categorie utilizzate per classificare le spese dei veicoli.
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
 | id_categoria | INT | PK | Identificativo della categoria |
-| categoria_padre_id | INT | FK, NULL | Categoria superiore |
+| categoria_padre_id | INT | FK, NULL, ON DELETE RESTRICT | Categoria superiore |
 | nome | VARCHAR | NOT NULL | Nome della categoria |
 | descrizione | VARCHAR | NULL | Descrizione della categoria |
 
 La relazione ricorsiva tramite `categoria_padre_id` permette di creare una struttura gerarchica.
 
-Una categoria può essere una categoria principale oppure una sottocategoria di un'altra categoria.
+Il sistema prevede al massimo due livelli:
 
-Le regole relative alla profondità massima della gerarchia e all'univocità dei nomi devono essere definite in fase di implementazione.
+- **Categoria principale:** non possiede una categoria superiore e ha `categoria_padre_id = NULL`.
+- **Sottocategoria:** appartiene a una categoria principale e contiene il relativo identificativo in `categoria_padre_id`.
+
+Non sono ammesse sottocategorie di altre sottocategorie. Il controllo della profondità massima viene effettuato dal backend, poiché un vincolo CHECK del database non può verificare direttamente la gerarchia di altre righe.
+
+#### 2.7.1 Unicità dei nomi
+
+I nomi delle categorie devono essere univoci all'interno dello stesso livello gerarchico e dello stesso genitore.
+
+Il modello ORM definisce il vincolo UNIQUE composto:
+
+`uq_categoria_spesa_padre_nome`
+
+Il vincolo è applicato agli attributi:
+
+- `categoria_padre_id`
+- `nome`
+
+In questo modo, due sottocategorie appartenenti alla stessa categoria principale non possono avere lo stesso nome. È invece possibile utilizzare lo stesso nome per sottocategorie appartenenti a categorie principali differenti.
+
+Per le categorie principali, `categoria_padre_id` assume valore `NULL`. MariaDB consente più valori `NULL` all'interno di un vincolo UNIQUE composto; pertanto, il vincolo non garantisce da solo l'unicità dei nomi delle categorie principali.
+
+Il backend deve quindi verificare anche che non esistano già categorie principali con lo stesso nome.
+
+#### 2.7.2 Eliminazione delle categorie
+
+La relazione ricorsiva tra una categoria e le sue eventuali sottocategorie utilizza `ON DELETE RESTRICT`.
+
+Anche la relazione tra CATEGORIA_SPESA e SPESA utilizza `ON DELETE RESTRICT`.
+
+Di conseguenza:
+
+- Una categoria principale non può essere eliminata finché contiene sottocategorie.
+- Una categoria non può essere eliminata finché è utilizzata da una o più spese.
+
+Questi vincoli impediscono la cancellazione di categorie ancora referenziate.
 
 ### 2.8 SPESA
 
