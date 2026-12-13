@@ -1,11 +1,22 @@
 from datetime import date
-from sqlalchemy import Date, ForeignKey, Integer, String
+from sqlalchemy import Date, ForeignKey, Integer, String, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
 class Promemoria(Base):
     __tablename__ = "promemoria"
+
+    __table_args__ = (
+        CheckConstraint(
+            "stato IN ('ATTIVO', 'COMPLETATO', 'ARCHIVIATO')",
+            name="ck_promemoria_stato"
+        ),
+        CheckConstraint(
+            "data_scandenza IS NOT NULL OR chilometraggio_scendenza IS NOT NULL",
+            name="ck_promemoria_almeno_una_scadenza"
+        ),
+    )
 
     id_promemoria: Mapped[int] = mapped_column(
         primary_key=True,
