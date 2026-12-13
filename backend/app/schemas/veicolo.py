@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 class VeicoloCreate(BaseModel):
     nome_personalizzato: str = Field(min_length=1, max_length=100)
@@ -23,6 +23,24 @@ class VeicoloUpdate(BaseModel):
     chilometraggio: int | None = Field(default=None, ge=0)
 
     alimentazioni: list[int] | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def vaidate_update(self):
+        if not self.model_fields_set:
+            raise ValueError("Deve essere specificato almeno un campo")
+
+        required_fields = {
+            "nome_personalizzato",
+            "marca",
+            "modello",
+            "alimentazioni"
+        }
+
+        for field in required_fields:
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"Il campo {field} non può essere Null")
+
+        return self
 
 class VeicoloResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
