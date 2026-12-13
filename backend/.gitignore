@@ -57,4 +57,4 @@ dist/
 .DS_Store
 
 # Files personali
-Avviare server FASTAPI
+Avviare server FASTAPI.sh

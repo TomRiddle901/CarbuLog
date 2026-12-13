@@ -13,7 +13,7 @@ class Spesa(Base):
         CheckConstraint(
             "importo >= 0",
             name="ck_spesa_importo_non_negativo"
-        )
+        ),
     )
 
     id_spesa: Mapped[int] = mapped_column(
