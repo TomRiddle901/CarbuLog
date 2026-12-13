@@ -12,12 +12,12 @@ class Alimentazione(Base):
     )
 
     nome: Mapped[str] = mapped_column(
-        String,
+        String(50),
         nullable=False,
         unique=True
     )
 
     unita_predefinita: Mapped[str] = mapped_column(
-        String,
+        String(10),
         nullable=False
     )

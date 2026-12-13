@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Date, ForeignKey, Numeric, String, CheckConstraint
+from sqlalchemy import Date, ForeignKey, Numeric, Text, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -56,7 +56,7 @@ class Spesa(Base):
     )
 
     descrizione: Mapped[str] = mapped_column(
-        String,
+        Text,
         nullable=False
     )
 

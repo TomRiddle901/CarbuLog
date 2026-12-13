@@ -91,7 +91,7 @@ class Rifornimento(Base):
     )
 
     unita_misura: Mapped[str | None] = mapped_column(
-        String,
+        String(10),
         nullable=True
     )
 
@@ -111,32 +111,32 @@ class Rifornimento(Base):
     )
 
     completamento: Mapped[str] = mapped_column(
-        String,
+        String(20),
         nullable=False
     )
 
     metodo_pagamento: Mapped[str | None] = mapped_column(
-        String,
+        String(20),
         nullable=True
     )
 
     distributore: Mapped[str | None] = mapped_column(
-        String,
+        String(150),
         nullable=True
     )
 
     indirizzo: Mapped[str | None] = mapped_column(
-        String,
+        String(255),
         nullable=True
     )
 
     identificativo_colonnina: Mapped[str | None] = mapped_column(
-        String,
+        String(100),
         nullable=True
     )
 
     tipo_ricarica: Mapped[str | None] = mapped_column(
-        String,
+        String(20),
         nullable=True
     )
 

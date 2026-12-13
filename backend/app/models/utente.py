@@ -13,18 +13,18 @@ class Utente(Base):
     )
 
     nome: Mapped[str] = mapped_column(
-        String,
+        String(100),
         nullable=False
     )
 
     email: Mapped[str] = mapped_column(
-        String,
+        String(255),
         nullable= False,
         unique= True
     )
 
     password_hash: Mapped[str] = mapped_column(
-        String,
+        String(255),
         nullable= False
     )
 

@@ -6,6 +6,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     CheckConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,12 +44,12 @@ class Manutenzione(Base):
     )
 
     tipo: Mapped[str] = mapped_column(
-        String,
+        String(100),
         nullable=False
     )
 
     descrizione: Mapped[str] = mapped_column(
-        String,
+        Text,
         nullable=False
     )
 

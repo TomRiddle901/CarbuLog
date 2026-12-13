@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import ForeignKey, String, UniqueConstraint, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -29,12 +29,12 @@ class CategoriaSpesa(Base):
     )
 
     nome: Mapped[str] = mapped_column(
-        String,
+        String(200),
         nullable=False
     )
 
     descrizione: Mapped[str | None] = mapped_column(
-        String,
+        Text,
         nullable=True
     )
 

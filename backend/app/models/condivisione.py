@@ -53,13 +53,13 @@ class Condivisione(Base):
     )
 
     ruolo: Mapped[str] = mapped_column(
-        String,
+        String(20),
         nullable=False,
         default="COLLABORATORE"
     )
 
     stato: Mapped[str] = mapped_column(
-        String,
+        String(20),
         nullable=False
     )
 

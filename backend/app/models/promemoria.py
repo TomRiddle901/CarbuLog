@@ -1,5 +1,5 @@
 from datetime import date
-from sqlalchemy import Date, ForeignKey, Integer, String, CheckConstraint
+from sqlalchemy import Date, ForeignKey, Integer, String, CheckConstraint, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -40,12 +40,12 @@ class Promemoria(Base):
     )
 
     titolo: Mapped[str] = mapped_column(
-        String,
+        String(150),
         nullable=False
     )
 
     descrizione: Mapped[str | None] = mapped_column(
-        String,
+        Text,
         nullable=True
     )
 
@@ -60,7 +60,7 @@ class Promemoria(Base):
     )
 
     stato: Mapped[str] = mapped_column(
-        String,
+        String(20),
         nullable=False
     )
 

@@ -21,22 +21,22 @@ class Veicolo(Base):
     )
 
     nome_personalizzato: Mapped[str] = mapped_column(
-        String,
+        String(100),
         nullable= False
     )
 
     marca: Mapped[str] = mapped_column(
-        String,
+        String(100),
         nullable= False
     )
 
     modello: Mapped[str] = mapped_column(
-        String,
+        String(100),
         nullable= False
     )
 
     targa: Mapped[str | None] = mapped_column(
-        String,
+        String(20),
         nullable= True
     )
 
