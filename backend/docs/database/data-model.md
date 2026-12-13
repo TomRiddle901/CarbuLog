@@ -963,20 +963,33 @@ Le regole di cancellazione sono implementate mediante le politiche `ON DELETE CA
 
 ## 7. Aspetti ancora da definire
 
-Alcuni dettagli dovranno essere stabiliti prima della realizzazione definitiva dei modelli ORM e delle migrazioni:
+La progettazione del modello dati e la realizzazione dei modelli ORM hanno permesso di definire gran parte delle regole strutturali e dei vincoli del database.
 
-- Significato di `data_inizio` per una condivisione ancora `IN_ATTESA`.
-- Regole di annullamento e di eventuale scadenza degli inviti ancora `IN_ATTESA`.
-- Modalità tecnica di esecuzione del processo automatico di eliminazione delle condivisioni `REVOCATA` da oltre 30 giorni.
-- Valori ammessi per le tipologie di alimentazione e relative unità di misura.
-- Regole di gestione delle categorie di spesa.
-- Valori ammessi per lo stato dei promemoria.
-- Gestione delle scadenze basate su data e chilometraggio.
-- Regole di aggiornamento del chilometraggio del veicolo.
-- Vincoli definitivi per impedire importi e quantità negativi.
-- Regole di cancellazione delle entità collegate tramite chiavi esterne (`ON DELETE`).
+Restano tuttavia alcuni aspetti da approfondire e completare durante le successive fasi di sviluppo.
 
-Questi aspetti non devono essere considerati già definiti soltanto perché alcune colonne sono presenti nel diagramma ER.
+### 7.1 Gestione delle condivisioni
+
+- Definizione della tecnologia da utilizzare per l'esecuzione periodica del processo automatico che elimina gli inviti `IN_ATTESA` scaduti e le collaborazioni `REVOCATA` da oltre 30 giorni.
+
+### 7.2 Alimentazioni
+
+- Definizione dell'elenco iniziale delle tipologie di alimentazione da inserire nella tabella ALIMENTAZIONE e delle rispettive unità di misura predefinite.
+
+### 7.3 Rifornimenti e chilometraggio
+
+- Definizione delle regole applicative per la gestione delle correzioni del chilometraggio, soprattutto quando viene modificato un rifornimento precedente.
+- Definizione dei controlli di coerenza tra il chilometraggio dei diversi rifornimenti e quello registrato per il veicolo.
+
+### 7.4 Manutenzioni e promemoria
+
+- Approfondimento della gestione delle scadenze basate sul chilometraggio per gli interventi di manutenzione.
+- Definizione delle modalità con cui l'applicazione segnala e gestisce i promemoria in prossimità delle rispettive scadenze.
+
+### 7.5 Gestione degli account
+
+- Definizione della procedura specifica per la cancellazione di un account utente, considerando i vincoli di integrità referenziale e i dati associati all'utente.
+
+Gli aspetti sopra elencati non modificano le decisioni già adottate per il modello dati e i vincoli ORM, salvo eventuali successive revisioni progettuali.
 
 ## 8. Implementazione futura
 
