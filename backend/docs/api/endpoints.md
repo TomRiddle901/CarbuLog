@@ -367,6 +367,64 @@ Il campo `importo_totale` rappresenta l'importo effettivamente pagato e deve ess
 
 La quantità e il prezzo unitario possono essere omessi secondo le regole previste per la tipologia di alimentazione.
 
+#### RifornimentoUpdate
+
+Schema utilizzato per validare i dati di aggiornamento di un rifornimento tramite PATCH.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `veicolo_id` | int \| None | No | Maggiore di 0; non può essere NULL se inviato |
+| `data_ora` | datetime \| None | No | Non può essere NULL se inviata |
+| `tipo_alimentazione` | int \| None | No | Maggiore di 0; non può essere NULL se inviato |
+| `importo_totale` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 2 decimali; non può essere NULL se inviato |
+| `quantita` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali; può essere NULL |
+| `prezzo_unitario` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 4 decimali; può essere NULL |
+| `chilometraggio` | int \| None | No | Valore ≥ 0; non può essere NULL se inviato |
+| `km_ultimo_rifornimento` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali; può essere NULL |
+| `completamento` | Literal \| None | No | `COMPLETO`, `PARZIALE`, `NON_SPECIFICATO`; non può essere NULL se inviato |
+| `metodo_pagamento` | Literal \| None | No | `CONTANTI`, `CARTA`, `APP`, `ALTRO`, `NON_SPECIFICATO`, oppure NULL |
+| `distributore` | str \| None | No | Massimo 150 caratteri; può essere NULL |
+| `indirizzo` | str \| None | No | Massimo 255 caratteri; può essere NULL |
+| `identificativo_colonnina` | str \| None | No | Massimo 100 caratteri; può essere NULL |
+| `tipo_ricarica` | Literal \| None | No | `CASA`, `COLONNINA`, oppure NULL |
+| `note` | str \| None | No | Testo libero, oppure NULL |
+
+**Comportamento degli aggiornamenti:**
+
+- Deve essere specificato almeno un campo da modificare.
+- I campi omessi mantengono il valore attualmente memorizzato.
+- I campi facoltativi possono essere impostati esplicitamente a NULL.
+- I campi obbligatori non possono essere impostati a NULL.
+- I campi `veicolo_id` e `tipo_alimentazione` sono modificabili.
+- Il campo `unita_misura` non è modificabile direttamente: viene derivato dall'alimentazione.
+- Il campo `created_by` rimane invariato e identifica l'autore originale del rifornimento.
+- I campi `created_at` e `updated_at` non sono modificabili tramite questo schema.
+
+La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`.
+
+**Regole applicative demandate al service:**
+
+Il service dovrà:
+
+- Verificare l'esistenza del veicolo di destinazione e del tipo di alimentazione.
+- Verificare che il tipo di alimentazione sia associato al veicolo di destinazione.
+- Verificare i permessi dell'utente sul veicolo di origine e su quello di destinazione in caso di trasferimento.
+- Consentire al proprietario di modificare tutti i rifornimenti dei propri veicoli.
+- Consentire al collaboratore di modificare esclusivamente i propri rifornimenti.
+- Consentire al collaboratore di trasferire un proprio rifornimento soltanto se dispone dei permessi necessari su entrambi i veicoli.
+- Richiedere la quantità per le alimentazioni non elettriche.
+- Consentire la quantità facoltativa per le alimentazioni elettriche.
+- Consentire `tipo_ricarica` (`CASA` o `COLONNINA`) esclusivamente per alimentazioni elettriche.
+- Impostare `tipo_ricarica` a NULL per le alimentazioni non elettriche.
+- Derivare `unita_misura` da `Alimentazione.unita_predefinita`.
+- Rivalutare la coerenza dei dati dopo aver applicato tutte le modifiche richieste.
+- Gestire le regole relative al chilometraggio e al rifornimento precedente, senza sovrascrivere una correzione manuale dell'utente senza una ragione applicativa.
+- Aggiornare `updated_at` durante la modifica.
+
+Le modifiche devono essere eseguite in un'unica transazione, in modo da evitare aggiornamenti parziali in caso di errore.
+
+Il collaboratore non può eliminare rifornimenti. La modifica dell'autore originale (`created_by`) non è consentita.
+
 #### RifornimentoResponse
 
 Schema utilizzato per restituire i dati di un rifornimento.
@@ -396,26 +454,6 @@ Schema utilizzato per restituire i dati di un rifornimento.
 
 Lo schema utilizza `ConfigDict(from_attributes=True)`.
 
-#### Regole applicative demandate al service
-
-La validazione Pydantic verifica tipi, valori numerici e lunghezze, ma non può verificare autonomamente le relazioni con il database.
-
-Il service dovrà quindi:
-
-- Verificare che il tipo di alimentazione esista e sia associato al veicolo.
-- Richiedere la quantità per le alimentazioni non elettriche.
-- Consentire la quantità facoltativa per le alimentazioni elettriche.
-- Consentire `tipo_ricarica` (`CASA` o `COLONNINA`) esclusivamente per alimentazioni elettriche.
-- Derivare `unita_misura` da `Alimentazione.unita_predefinita`.
-- Verificare i permessi dell'utente sul veicolo.
-- Gestire le regole relative al chilometraggio e al rifornimento precedente.
-
-I campi identificativi, di proprietà e di audit non vengono forniti dal client: sono gestiti dal backend.
-
-Il campo `created_by` viene determinato dal backend in base all'utente autenticato.
-
-Il campo `veicolo_id` viene determinato dal contesto dell'operazione e non deve essere utilizzato per consentire al client di assegnare arbitrariamente un rifornimento a un veicolo.
-
 ## 7. Stato degli schemi e degli endpoint
 
 Gli schemi Pydantic attualmente realizzati sono:
@@ -426,7 +464,7 @@ Gli schemi Pydantic attualmente realizzati sono:
 | Veicolo | `VeicoloCreate` | `VeicoloUpdate` | `VeicoloResponse` |
 | Alimentazione | `AlimentazioneCreate` | Non previsto attualmente | `AlimentazioneResponse` |
 | Condivisione | `CondivisioneCreate` | Operazioni specifiche | `CondivisioneResponse` |
-| Rifornimento | `RifornimentoCreate` | Da progettare | `RifornimentoResponse` |
+| Rifornimento | `RifornimentoCreate` | `RifornimentoUpdate` | `RifornimentoResponse` |
 
 Gli schemi sono stati creati e sottoposti a verifiche di validazione.
 
@@ -445,7 +483,7 @@ In particolare, devono ancora essere progettati e realizzati:
 - Gli endpoint per la consultazione delle statistiche.
 - Gli endpoint necessari alla sincronizzazione dei dati con l'applicazione Android.
 
-Lo schema `RifornimentoUpdate` dovrà essere progettato prima dell'implementazione delle operazioni di modifica dei rifornimenti, tenendo conto dei permessi del proprietario e del collaboratore.
+La progettazione di `RifornimentoUpdate` è stata completata e lo schema è stato sottoposto a test di validazione. Restano da implementare il service e il relativo endpoint PATCH.
 
 ## 8. Aggiornamento del documento
 
