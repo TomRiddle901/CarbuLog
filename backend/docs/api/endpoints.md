@@ -8,6 +8,8 @@ L'API consente ai client, tra cui l'applicazione Android, di comunicare con il s
 
 Gli endpoint restituiscono risposte in formato JSON.
 
+La validazione dei dati in ingresso e in uscita viene gestita attraverso schemi Pydantic. Le regole applicative e i controlli di autorizzazione vengono invece implementati nel livello service del backend.
+
 ## 2. Informazioni generali
 
 | Proprietà | Valore |
@@ -130,6 +132,8 @@ Gli endpoint attualmente implementati utilizzano i seguenti codici HTTP:
 | `503 Service Unavailable` | Servizio non disponibile | Errore durante la verifica del database |
 | `404 Not Found` | Risorsa non trovata | Percorso non registrato nell'API |
 
+I codici di stato relativi alle future operazioni CRUD e di autenticazione saranno documentati quando verranno implementati i rispettivi endpoint.
+
 ## 5. Documentazione interattiva
 
 FastAPI genera automaticamente una documentazione interattiva basata sullo standard OpenAPI.
@@ -150,23 +154,312 @@ Attraverso Swagger UI è possibile:
 
 `http://127.0.0.1:8000/redoc`
 
-## 6. Stato dell'API
+## 6. Schemi Pydantic
 
-Attualmente l'API contiene esclusivamente endpoint di controllo.
+Gli schemi Pydantic definiscono la struttura dei dati utilizzati dal backend per validare le richieste e costruire le risposte JSON.
 
-Non sono ancora stati implementati gli endpoint funzionali per:
+Gli schemi sono organizzati nella directory:
 
-- Registrazione e autenticazione degli utenti.
-- Gestione dei veicoli.
-- Gestione dei rifornimenti.
-- Consultazione dello storico dei consumi.
-- Condivisione dei veicoli.
-- Sincronizzazione dei dati tra applicazione Android e backend.
+`backend/app/schemas/`
 
-Questi endpoint verranno documentati man mano che saranno sviluppati.
+La loro implementazione costituisce la base per i futuri endpoint REST, ma non implica che tali endpoint siano già disponibili.
 
-## 7. Aggiornamento del documento
+### 6.1 Utente
 
-La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modificati o rimossi endpoint, parametri, schemi di richiesta, risposte o codici di stato HTTP.
+File: `app/schemas/utente.py`
 
-**Stato del documento:** prima versione – 11 dicembre 2026.
+#### UtenteCreate
+
+Schema utilizzato per la registrazione di un nuovo utente.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `nome` | str | Sì | Da 1 a 100 caratteri |
+| `email` | EmailStr | Sì | Indirizzo email valido |
+| `password` | str | Sì | Da 8 a 128 caratteri |
+
+La password viene ricevuta dal backend per la successiva elaborazione e memorizzazione sotto forma di hash. Non deve essere salvata in chiaro nel database.
+
+#### UtenteResponse
+
+Schema utilizzato per restituire i dati di un utente.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `id_utente` | int | Identificativo dell'utente |
+| `nome` | str | Nome dell'utente |
+| `email` | EmailStr | Indirizzo email |
+| `data_creazione` | datetime | Data di creazione dell'account |
+
+La risposta non contiene la password né il relativo hash.
+
+Lo schema utilizza `ConfigDict(from_attributes=True)` per consentire la conversione diretta dagli oggetti ORM SQLAlchemy.
+
+### 6.2 Veicolo
+
+File: `app/schemas/veicolo.py`
+
+#### VeicoloCreate
+
+Schema utilizzato per la creazione di un nuovo veicolo.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `nome_personalizzato` | str | Sì | Da 1 a 100 caratteri |
+| `marca` | str | Sì | Da 1 a 100 caratteri |
+| `modello` | str | Sì | Da 1 a 100 caratteri |
+| `targa` | str \| None | No | Massimo 20 caratteri |
+| `anno` | int \| None | No | Valore minimo 1886 |
+| `chilometraggio` | int \| None | No | Valore maggiore o uguale a 0 |
+| `alimentazioni` | list[int] | Sì | Deve contenere almeno un ID |
+
+L'identificativo del proprietario non viene ricevuto dal client. Viene determinato dal backend in base all'utente autenticato.
+
+Il service dovrà verificare che tutti gli identificativi delle alimentazioni ricevuti esistano nel database.
+
+#### VeicoloUpdate
+
+Schema utilizzato per modificare i dati di un veicolo.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `nome_personalizzato` | str \| None | No | Da 1 a 100 caratteri; non può essere NULL se inviato |
+| `marca` | str \| None | No | Da 1 a 100 caratteri; non può essere NULL se inviata |
+| `modello` | str \| None | No | Da 1 a 100 caratteri; non può essere NULL se inviato |
+| `targa` | str \| None | No | Massimo 20 caratteri; può essere NULL |
+| `anno` | int \| None | No | Valore minimo 1886; può essere NULL |
+| `chilometraggio` | int \| None | No | Valore maggiore o uguale a 0; può essere NULL |
+| `alimentazioni` | list[int] \| None | No | Se inviata, deve contenere almeno un ID |
+
+Lo schema applica le seguenti regole:
+
+- Deve essere specificato almeno un campo da modificare.
+- I campi `nome_personalizzato`, `marca`, `modello` e `alimentazioni` non possono essere impostati a NULL.
+- I campi facoltativi `targa`, `anno` e `chilometraggio` possono essere impostati a NULL.
+- Se `alimentazioni` viene specificato, deve contenere almeno un identificativo.
+
+La distinzione tra campo omesso e campo esplicitamente impostato a NULL viene gestita attraverso `model_fields_set`.
+
+#### VeicoloResponse
+
+Schema utilizzato per restituire i dati di un veicolo.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `id_veicolo` | int | Identificativo del veicolo |
+| `nome_personalizzato` | str | Nome assegnato al veicolo |
+| `marca` | str | Marca |
+| `modello` | str | Modello |
+| `targa` | str \| None | Targa |
+| `anno` | int \| None | Anno di immatricolazione |
+| `chilometraggio` | int \| None | Chilometraggio attuale |
+| `data_creazione` | datetime | Data di registrazione |
+
+Lo schema utilizza `ConfigDict(from_attributes=True)`.
+
+### 6.3 Alimentazione
+
+File: `app/schemas/alimentazione.py`
+
+Le tipologie di alimentazione sono gestite centralmente dal backend. Non è prevista, al momento, la modifica diretta di queste informazioni da parte degli utenti.
+
+#### AlimentazioneCreate
+
+Schema utilizzato per la creazione di una tipologia di alimentazione.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `nome` | str | Sì | Da 1 a 50 caratteri |
+| `unita_predefinita` | str | Sì | Da 1 a 10 caratteri |
+
+#### AlimentazioneResponse
+
+Schema utilizzato per restituire i dati di una tipologia di alimentazione.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `id_alimentazione` | int | Identificativo dell'alimentazione |
+| `nome` | str | Nome della tipologia |
+| `unita_predefinita` | str | Unità di misura predefinita |
+
+Lo schema utilizza `ConfigDict(from_attributes=True)`.
+
+### 6.4 Condivisione
+
+File: `app/schemas/condivisione.py`
+
+La condivisione permette al proprietario di un veicolo di invitare un altro utente a collaborare.
+
+Il sistema prevede esclusivamente il ruolo `COLLABORATORE`.
+
+#### CondivisioneCreate
+
+Schema utilizzato per inviare un invito a un utente.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `email` | EmailStr | Sì | Indirizzo email valido |
+
+Il client invia esclusivamente l'indirizzo email dell'utente da invitare.
+
+Il backend dovrà:
+
+- Individuare l'utente attraverso il suo indirizzo email.
+- Verificare che l'utente esista.
+- Verificare che il richiedente sia proprietario del veicolo.
+- Impostare il ruolo `COLLABORATORE`.
+- Impostare lo stato iniziale `IN_ATTESA`.
+- Generare automaticamente `data_invito`.
+
+Se l'account associato all'indirizzo email non esiste, il backend dovrà restituire un errore.
+
+#### CondivisioneResponse
+
+Schema utilizzato per restituire i dati di una condivisione.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `id_condivisione` | int | Identificativo della condivisione |
+| `utente_id` | int | Identificativo dell'utente invitato |
+| `veicolo_id` | int | Identificativo del veicolo condiviso |
+| `ruolo` | str | Ruolo assegnato |
+| `stato` | str | Stato della condivisione |
+| `data_invito` | datetime | Data e ora di invio dell'invito |
+| `data_inizio` | datetime \| None | Data di attivazione |
+| `data_fine` | datetime \| None | Data di revoca |
+
+Lo schema utilizza `ConfigDict(from_attributes=True)`.
+
+Non è previsto uno schema generico `CondivisioneUpdate`: le modifiche allo stato vengono gestite attraverso operazioni applicative specifiche, come accettazione, revoca e ripristino.
+
+### 6.5 Rifornimento
+
+File: `app/schemas/rifornimento.py`
+
+Lo schema gestisce sia i rifornimenti tradizionali sia le ricariche elettriche.
+
+#### RifornimentoCreate
+
+Schema utilizzato per la registrazione di un nuovo rifornimento o di una nuova ricarica.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `data_ora` | datetime | Sì | Data e ora dell'operazione |
+| `tipo_alimentazione` | int | Sì | Identificativo maggiore di 0 |
+| `importo_totale` | Decimal | Sì | Valore ≥ 0, massimo 12 cifre totali e 2 decimali |
+| `quantita` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali |
+| `prezzo_unitario` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 4 decimali |
+| `chilometraggio` | int | Sì | Valore ≥ 0 |
+| `km_ultimo_rifornimento` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali |
+| `completamento` | Literal | No | `COMPLETO`, `PARZIALE`, `NON_SPECIFICATO` |
+| `metodo_pagamento` | Literal \| None | No | `CONTANTI`, `CARTA`, `APP`, `ALTRO`, `NON_SPECIFICATO` |
+| `distributore` | str \| None | No | Massimo 150 caratteri |
+| `indirizzo` | str \| None | No | Massimo 255 caratteri |
+| `identificativo_colonnina` | str \| None | No | Massimo 100 caratteri |
+| `tipo_ricarica` | Literal \| None | No | `CASA`, `COLONNINA` |
+| `note` | str \| None | No | Testo libero |
+
+Il campo `completamento` assume come valore predefinito `NON_SPECIFICATO`.
+
+Gli altri campi facoltativi assumono valore `None` se non specificati.
+
+Il campo `importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre fornito.
+
+La quantità e il prezzo unitario possono essere omessi secondo le regole previste per la tipologia di alimentazione.
+
+#### RifornimentoResponse
+
+Schema utilizzato per restituire i dati di un rifornimento.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `id_rifornimento` | int | Identificativo del rifornimento |
+| `veicolo_id` | int | Identificativo del veicolo |
+| `created_by` | int | Identificativo dell'utente che ha registrato l'operazione |
+| `data_ora` | datetime | Data e ora dell'operazione |
+| `tipo_alimentazione` | int | Identificativo dell'alimentazione |
+| `importo_totale` | Decimal | Importo effettivamente pagato |
+| `quantita` | Decimal \| None | Quantità acquistata o erogata |
+| `unita_misura` | str \| None | Unità di misura |
+| `prezzo_unitario` | Decimal \| None | Prezzo per unità |
+| `chilometraggio` | int | Chilometraggio del veicolo |
+| `km_ultimo_rifornimento` | Decimal \| None | Chilometraggio del precedente rifornimento |
+| `completamento` | str | Stato di completamento |
+| `metodo_pagamento` | str \| None | Metodo di pagamento |
+| `distributore` | str \| None | Distributore o operatore |
+| `indirizzo` | str \| None | Indirizzo del luogo dell'operazione |
+| `identificativo_colonnina` | str \| None | Identificativo della colonnina |
+| `tipo_ricarica` | str \| None | Tipologia di ricarica |
+| `note` | str \| None | Annotazioni aggiuntive |
+| `created_at` | datetime | Data e ora di creazione del record |
+| `updated_at` | datetime | Data e ora dell'ultimo aggiornamento |
+
+Lo schema utilizza `ConfigDict(from_attributes=True)`.
+
+#### Regole applicative demandate al service
+
+La validazione Pydantic verifica tipi, valori numerici e lunghezze, ma non può verificare autonomamente le relazioni con il database.
+
+Il service dovrà quindi:
+
+- Verificare che il tipo di alimentazione esista e sia associato al veicolo.
+- Richiedere la quantità per le alimentazioni non elettriche.
+- Consentire la quantità facoltativa per le alimentazioni elettriche.
+- Consentire `tipo_ricarica` (`CASA` o `COLONNINA`) esclusivamente per alimentazioni elettriche.
+- Derivare `unita_misura` da `Alimentazione.unita_predefinita`.
+- Verificare i permessi dell'utente sul veicolo.
+- Gestire le regole relative al chilometraggio e al rifornimento precedente.
+
+I campi identificativi, di proprietà e di audit non vengono forniti dal client: sono gestiti dal backend.
+
+Il campo `created_by` viene determinato dal backend in base all'utente autenticato.
+
+Il campo `veicolo_id` viene determinato dal contesto dell'operazione e non deve essere utilizzato per consentire al client di assegnare arbitrariamente un rifornimento a un veicolo.
+
+## 7. Stato degli schemi e degli endpoint
+
+Gli schemi Pydantic attualmente realizzati sono:
+
+| Entità | Schema di creazione | Schema di modifica | Schema di risposta |
+|---|---|---|---|
+| Utente | `UtenteCreate` | Non previsto attualmente | `UtenteResponse` |
+| Veicolo | `VeicoloCreate` | `VeicoloUpdate` | `VeicoloResponse` |
+| Alimentazione | `AlimentazioneCreate` | Non previsto attualmente | `AlimentazioneResponse` |
+| Condivisione | `CondivisioneCreate` | Operazioni specifiche | `CondivisioneResponse` |
+| Rifornimento | `RifornimentoCreate` | Da progettare | `RifornimentoResponse` |
+
+Gli schemi sono stati creati e sottoposti a verifiche di validazione.
+
+Non sono ancora stati implementati gli endpoint funzionali corrispondenti.
+
+In particolare, devono ancora essere progettati e realizzati:
+
+- Gli endpoint di registrazione e autenticazione degli utenti.
+- Gli endpoint CRUD per i veicoli.
+- Gli endpoint per la gestione delle alimentazioni.
+- Gli endpoint per la gestione degli inviti e delle condivisioni.
+- Gli endpoint per la registrazione, la modifica e la consultazione dei rifornimenti.
+- Gli endpoint per la gestione delle spese.
+- Gli endpoint per la gestione delle manutenzioni.
+- Gli endpoint per la gestione dei promemoria.
+- Gli endpoint per la consultazione delle statistiche.
+- Gli endpoint necessari alla sincronizzazione dei dati con l'applicazione Android.
+
+Lo schema `RifornimentoUpdate` dovrà essere progettato prima dell'implementazione delle operazioni di modifica dei rifornimenti, tenendo conto dei permessi del proprietario e del collaboratore.
+
+## 8. Aggiornamento del documento
+
+La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modificati o rimossi:
+
+- Endpoint.
+- Metodi HTTP.
+- Parametri di richiesta.
+- Schemi Pydantic.
+- Formati delle risposte.
+- Codici di stato HTTP.
+- Regole di validazione.
+- Regole applicative e autorizzazioni.
+
+La documentazione degli endpoint deve rimanere coerente con il codice effettivamente implementato. Gli elementi ancora in fase di progettazione devono essere identificati come tali e non descritti come funzionalità già disponibili.
+
+**Stato del documento:** versione aggiornata – 14 dicembre 2026.
