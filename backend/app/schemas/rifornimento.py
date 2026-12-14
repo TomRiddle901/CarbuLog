@@ -64,6 +64,7 @@ class RifornimentoResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+
 class RifornimentoUpdate(BaseModel):
     veicolo_id: int | None = Field(default=None, gt=0)
     data_ora: datetime | None = None
@@ -73,9 +74,23 @@ class RifornimentoUpdate(BaseModel):
         default=None,
         ge=0,
         max_digits=12,
-        decimal_places=4
+        decimal_places=2
     )
     quantita: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=3
+    )
+    prezzo_unitario: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=4
+    )
+
+    chilometraggio: int | None = Field(default=None, ge=0)
+    km_ultimo_rifornimento: Decimal | None = Field(
         default=None,
         ge=0,
         max_digits=12,
@@ -98,7 +113,10 @@ class RifornimentoUpdate(BaseModel):
 
     distributore: str | None = Field(default=None, max_length=150)
     indirizzo: str | None = Field(default=None, max_length=255)
-    identificativo_colonnina: str | None = Field(default=None, max_length=100)
+    identificativo_colonnina: str | None = Field(
+        default=None,
+        max_length=100
+    )
 
     tipo_ricarica: Literal["CASA", "COLONNINA"] | None = None
     note: str | None = None
@@ -114,7 +132,7 @@ class RifornimentoUpdate(BaseModel):
             "tipo_alimentazione",
             "importo_totale",
             "chilometraggio",
-            "completamento"
+            "completamento",
         }
 
         for field in required_fields:
