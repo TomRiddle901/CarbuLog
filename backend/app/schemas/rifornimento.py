@@ -2,7 +2,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 
 class RifornimentoCreate(BaseModel):
     data_ora: datetime
@@ -62,3 +63,62 @@ class RifornimentoResponse(BaseModel):
 
     created_at: datetime
     updated_at: datetime
+
+class RifornimentoUpdate(BaseModel):
+    veicolo_id: int | None = Field(default=None, gt=0)
+    data_ora: datetime | None = None
+    tipo_alimentazione: int | None = Field(default=None, gt=0)
+
+    importo_totale: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=4
+    )
+    quantita: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=3
+    )
+
+    completamento: Literal[
+        "COMPLETO",
+        "PARZIALE",
+        "NON_SPECIFICATO"
+    ] | None = None
+
+    metodo_pagamento: Literal[
+        "CONTANTI",
+        "CARTA",
+        "APP",
+        "ALTRO",
+        "NON_SPECIFICATO"
+    ] | None = None
+
+    distributore: str | None = Field(default=None, max_length=150)
+    indirizzo: str | None = Field(default=None, max_length=255)
+    identificativo_colonnina: str | None = Field(default=None, max_length=100)
+
+    tipo_ricarica: Literal["CASA", "COLONNINA"] | None = None
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        if not self.model_fields_set:
+            raise ValueError("Deve essere specificato almeno un campo")
+
+        required_fields = {
+            "veicolo_id",
+            "data_ora",
+            "tipo_alimentazione",
+            "importo_totale",
+            "chilometraggio",
+            "completamento"
+        }
+
+        for field in required_fields:
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"Il campo {field} non può essere null")
+
+        return self
