@@ -28,3 +28,7 @@ def update(db: Session, spesa: Spesa, dati: dict) -> Spesa:
     db.refresh(spesa)
 
     return spesa
+
+def delete(db: Session, spesa: Spesa) -> None:
+    db.delete(spesa)
+    db.flush()
