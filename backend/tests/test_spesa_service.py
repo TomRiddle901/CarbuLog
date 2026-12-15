@@ -22,7 +22,7 @@ def crea_veicolo(db, proprietario_id):
         proprietario_id=proprietario_id
     )
 
-    db.add(Veicolo)
+    db.add(veicolo)
     db.flush()
     return veicolo
 
@@ -36,7 +36,7 @@ def crea_condivisione(db, utente_id, veicolo_id, stato="ATTIVA"):
     )
 
     db.add(condivisione)
-    df.flush()
+    db.flush()
     return condivisione
 
 
