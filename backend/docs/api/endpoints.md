@@ -454,6 +454,133 @@ Schema utilizzato per restituire i dati di un rifornimento.
 
 Lo schema utilizza `ConfigDict(from_attributes=True)`.
 
+### 6.6 Categoria di spesa
+
+File: `app/schemas/categoria_spesa.py`
+
+Le categorie possono essere predefinite dal sistema oppure personalizzate dagli utenti.
+
+#### CategoriaSpesaCreate
+
+Schema utilizzato per creare una categoria o una sottocategoria.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `nome` | str | Sì | Da 1 a 200 caratteri |
+| `descrizione` | str \| None | No | Testo facoltativo |
+| `categoria_padre_id` | int \| None | No | Identificativo positivo della categoria padre |
+
+`utente_id` non viene ricevuto dal client. Il backend lo determina in base all'utente autenticato.
+
+- `categoria_padre_id = NULL`: categoria principale.
+- `categoria_padre_id` valorizzato: sottocategoria.
+
+#### CategoriaSpesaResponse
+
+Schema utilizzato per restituire i dati di una categoria.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `id_categoria` | int | Identificativo della categoria |
+| `utente_id` | int \| None | Proprietario della categoria; NULL per le categorie predefinite |
+| `categoria_padre_id` | int \| None | Identificativo della categoria padre |
+| `nome` | str | Nome della categoria |
+| `descrizione` | str \| None | Descrizione facoltativa |
+
+Lo schema utilizza `ConfigDict(from_attributes=True)`.
+
+#### Regole di gestione delle categorie
+
+- Le categorie predefinite appartengono al sistema e hanno `utente_id = NULL`.
+- Le categorie personalizzate appartengono all'utente che le crea.
+- Un utente può creare una sottocategoria sotto una categoria predefinita.
+- Un utente può creare una sottocategoria sotto una propria categoria personalizzata.
+- Non può creare sottocategorie sotto categorie personalizzate appartenenti ad altri utenti.
+- Il backend deve verificare l'esistenza della categoria padre e la relativa proprietà.
+- L'unicità e la coerenza delle categorie devono essere verificate anche a livello applicativo, considerando che i valori NULL nei vincoli UNIQUE di MariaDB consentono più righe con NULL.
+
+### 6.7 Spesa
+
+File: `app/schemas/spesa.py`
+
+#### SpesaCreate
+
+Schema utilizzato per la creazione di una nuova spesa.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `categoria_id` | int | Sì | Identificativo maggiore di 0 |
+| `importo` | Decimal | Sì | Valore ≥ 0, massimo 12 cifre totali e 2 decimali |
+| `data_spesa` | date | Sì | Data della spesa |
+| `descrizione` | str \| None | No | Testo facoltativo |
+
+`veicolo_id` e `utente_id` non vengono ricevuti dal client. Sono determinati dal backend in base al veicolo della richiesta e all'utente autenticato.
+
+#### SpesaUpdate
+
+Schema utilizzato per validare i dati di aggiornamento di una spesa tramite PATCH.
+
+| Campo | Tipo | Obbligatorio | Vincoli |
+|---|---|---|---|
+| `categoria_id` | int \| None | No | Maggiore di 0; non può essere NULL se inviato |
+| `importo` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 2 decimali; non può essere NULL se inviato |
+| `data_spesa` | date \| None | No | Non può essere NULL se inviata |
+| `descrizione` | str \| None | No | Testo facoltativo; può essere NULL |
+
+**Comportamento degli aggiornamenti:**
+
+- Deve essere specificato almeno un campo da modificare.
+- I campi omessi mantengono il valore attualmente memorizzato.
+- `categoria_id`, `importo` e `data_spesa` non possono essere impostati a NULL.
+- `descrizione` può essere impostata a NULL.
+- `categoria_id` deve essere positivo.
+- `importo` deve essere non negativo e rispettare la precisione `Numeric(12,2)`.
+
+La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`. Per applicare le modifiche si utilizza `model_dump(exclude_unset=True)`.
+
+#### SpesaResponse
+
+Schema utilizzato per restituire i dati di una spesa.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `id_spesa` | int | Identificativo della spesa |
+| `veicolo_id` | int | Identificativo del veicolo |
+| `utente_id` | int | Identificativo dell'utente che ha inserito la spesa |
+| `categoria_id` | int | Identificativo della categoria |
+| `importo` | Decimal | Importo della spesa |
+| `data_spesa` | date | Data della spesa |
+| `descrizione` | str \| None | Descrizione facoltativa |
+
+Lo schema utilizza `ConfigDict(from_attributes=True)`.
+
+#### Regole di autorizzazione
+
+| Operazione | Proprietario | Collaboratore |
+|---|---|---|
+| Visualizzare | Tutte le spese del veicolo | Tutte le spese del veicolo |
+| Creare | Sì | Sì |
+| Modificare | Tutte le spese del veicolo | Solo le proprie |
+| Eliminare | Tutte le spese del veicolo | Solo le proprie |
+
+Il proprietario può modificare ed eliminare qualsiasi spesa associata al proprio veicolo, indipendentemente dall'utente che l'ha inserita.
+
+Il collaboratore può modificare tutti i campi e cancellare esclusivamente le spese da lui inserite. Non sono previste limitazioni particolari sui campi modificabili, compresa la categoria.
+
+#### Controlli applicativi demandati al service
+
+Il service dovrà:
+
+- Verificare che il veicolo esista e che l'utente abbia accesso.
+- Assegnare automaticamente `veicolo_id` e `utente_id` durante la creazione.
+- Verificare che la categoria selezionata esista.
+- Consentire l'utilizzo delle categorie predefinite e delle categorie personalizzate appartenenti all'utente.
+- Impedire l'utilizzo di categorie personalizzate appartenenti ad altri utenti.
+- Ripetere i controlli sulla categoria quando viene modificata.
+- Applicare le regole di autorizzazione per modifica ed eliminazione.
+- Verificare che il collaboratore modifichi o elimini esclusivamente spese da lui inserite.
+- Consentire al proprietario di gestire tutte le spese del proprio veicolo.
+
 ## 7. Stato degli schemi e degli endpoint
 
 Gli schemi Pydantic attualmente realizzati sono:
@@ -465,6 +592,8 @@ Gli schemi Pydantic attualmente realizzati sono:
 | Alimentazione | `AlimentazioneCreate` | Non previsto attualmente | `AlimentazioneResponse` |
 | Condivisione | `CondivisioneCreate` | Operazioni specifiche | `CondivisioneResponse` |
 | Rifornimento | `RifornimentoCreate` | `RifornimentoUpdate` | `RifornimentoResponse` |
+| Categoria di spesa | `CategoriaSpesaCreate` | Non previsto attualmente | `CategoriaSpesaResponse` |
+| Spesa | `SpesaCreate` | `SpesaUpdate` | `SpesaResponse` |
 
 Gli schemi sono stati creati e sottoposti a verifiche di validazione.
 
@@ -483,7 +612,9 @@ In particolare, devono ancora essere progettati e realizzati:
 - Gli endpoint per la consultazione delle statistiche.
 - Gli endpoint necessari alla sincronizzazione dei dati con l'applicazione Android.
 
-La progettazione di `RifornimentoUpdate` è stata completata e lo schema è stato sottoposto a test di validazione. Restano da implementare il service e il relativo endpoint PATCH.
+La progettazione di `RifornimentoUpdate` e `SpesaUpdate` è stata completata e i rispettivi schemi sono stati sottoposti a test di validazione. Restano da implementare i service e i relativi endpoint PATCH.
+
+Gli schemi `CategoriaSpesaCreate`, `CategoriaSpesaResponse`, `SpesaCreate` e `SpesaResponse` sono stati implementati. Le regole di proprietà e autorizzazione per le categorie e le spese sono state definite; i relativi controlli applicativi e gli endpoint restano da implementare.
 
 ## 8. Aggiornamento del documento
 
@@ -500,4 +631,4 @@ La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modifi
 
 La documentazione degli endpoint deve rimanere coerente con il codice effettivamente implementato. Gli elementi ancora in fase di progettazione devono essere identificati come tali e non descritti come funzionalità già disponibili.
 
-**Stato del documento:** versione aggiornata – 14 dicembre 2026.
+**Stato del documento:** versione aggiornata – 15 dicembre 2026.
