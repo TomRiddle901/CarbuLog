@@ -5,7 +5,7 @@ class CategoriaSpesaCreate(BaseModel):
     descrizione: str | None = None
     categoria_padre_id: int | None = Field(default=None, gt=0)
 
-class CategoriaSpesaRespons(BaseModel):
+class CategoriaSpesaResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id_categoria: int
