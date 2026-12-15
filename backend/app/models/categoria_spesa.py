@@ -20,11 +20,13 @@ class CategoriaSpesa(Base):
         autoincrement=True
     )
 
+    utente_id: Mapped[int | None] = mapped_column(
+        ForeignKey("utente.id_utente", ondelete="RESTRICT"),
+        nullable=True
+    )
+
     categoria_padre_id: Mapped[int | None] = mapped_column(
-        ForeignKey(
-            "categoria_spesa.id_categoria",
-            ondelete="RESTRICT"
-        ),
+        ForeignKey("categoria_spesa.id_categoria", ondelete="RESTRICT"),
         nullable=True
     )
 
