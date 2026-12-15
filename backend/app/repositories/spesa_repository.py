@@ -7,3 +7,8 @@ def get_by_id(db: Session, spesa_id: int) -> Spesa | None:
     statement = select(Spesa).where(Spesa.id_spesa == spesa_id)
 
     return db.scalar(statement)
+
+def def_by_veicolo(db: Session, veicolo_id: int) -> list[Spesa]:
+    statement = (select(Spesa).where(Spesa.veicolo_id == veicolo_id).order_by(Spesa.data_spesa.desc()))
+
+    list(db.scalars(statement).all())
