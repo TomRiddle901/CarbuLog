@@ -38,3 +38,52 @@ def crea_condivisione(db, utente_id, veicolo_id, stato="ATTIVA"):
     db.add(condivisione)
     df.flush()
     return condivisione
+
+
+def test_accesso_proprietario(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    risultato = verifica_accesso_veicolo(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente
+    )
+
+    assert risultato.id_veicolo == veicolo.id_veicolo
+
+
+def test_accesso_collaboratore_attivo(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo,
+        "ATTIVA"
+    )
+
+    risultato = verifica_accesso_veicolo(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente
+    )
+
+    assert risultato.id_veicolo == veicolo.id_veicolo
+
+
+def test_accesso_negato_senza_condivisione(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    altro_utente = crea_utente(db, "Luca", "luca@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    with pytest.raises(HTTPException) as errore:
+        verifica_accesso_veicolo(
+            db,
+            veicolo.id_veicolo,
+            altro_utente.id_utente
+        )
+
+    assert errore.value.status_code == 404
