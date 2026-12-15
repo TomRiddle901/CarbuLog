@@ -2,9 +2,11 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.spesa import Spesa
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 from app.models.categoria_spesa import CategoriaSpesa
+from app.repositories import spesa_repository
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
     veicolo = db.scalar(select(Veicolo).where(Veicolo.id_veicolo == veicolo_id))
@@ -50,3 +52,8 @@ def verifica_categoria(db: Session, categoria_id: int, utente_id: int) -> Catego
         )
 
     return categoria
+
+def get_spese_veicolo(db: Session, veicolo_id: int, utente_id: int) -> list[Spesa]:
+    verifica_accesso_veicolo(db, veicolo_id, utente_id)
+
+    return spesa_repository.get_by_veicolo(db, veicolo_id)
