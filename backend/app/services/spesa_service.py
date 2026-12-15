@@ -10,6 +10,7 @@ from app.models.categoria_spesa import CategoriaSpesa
 from app.repositories import spesa_repository
 
 from app.schemas.spesa import SpesaCreate
+from app.schemas.spesa import SpesaUpdate
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
     veicolo = db.scalar(select(Veicolo).where(Veicolo.id_veicolo == veicolo_id))
@@ -84,3 +85,39 @@ def crea_spesa(db: Session, veicolo_id: int, utente_id: int, dati: SpesaCreate) 
         raise
 
     return nuova_spesa
+
+def modifica_spesa(db: Session, veicolo_id: int, spesa_id: int, utente_id: int, dati: SpesaUpdate) -> Spesa:
+    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
+
+    spesa = spesa_repository.get_by_id(db, spesa_id)
+
+    if spesa is None or spesa.veicolo_id != veicolo_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Spesa non trovata"
+        )
+
+    # Il collaboratore può modificare soltanto le proprie spese
+    if veicolo.proprietario_id != utente_id and spesa.utente_id != utente_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Non puoi modificare questa spesa"
+        )
+
+    dati_modifica = dati.model_dump(exclude_unset=True)
+
+    # La categoria viene verificata soltanto se è stata modificata
+    if "categoria_id" in dati_modifica:
+        verifica_categoria(db, dati_modifica["categoria_id"], utente_id)
+
+    try:
+        spesa_repository.update(db, spesa, dati_modifica)
+
+        db.commit()
+        db.refresh(spesa)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return spesa
