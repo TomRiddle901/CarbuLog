@@ -121,3 +121,29 @@ def modifica_spesa(db: Session, veicolo_id: int, spesa_id: int, utente_id: int, 
         raise
 
     return spesa
+
+def elimina_spesa(db: Session, veicolo_id: int, utente_id: int, spesa_id: int) -> None:
+    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
+
+    spesa = spesa_repository.get_by_id(db, spesa_id)
+
+    if spesa is None or spesa.veicolo_id != veicolo_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Spesa non trovata"
+        )
+
+    # Il collaboratore può eliminare solo le proprie spese
+    if veicolo.proprietario_id != utente_id and spesa.utente_id != utente_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Non puoi eliminare questa spesa"
+        )
+
+    try:
+        spesa_repository.delete(db, spesa)
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
