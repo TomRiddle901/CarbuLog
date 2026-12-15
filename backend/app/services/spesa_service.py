@@ -9,8 +9,7 @@ from app.models.categoria_spesa import CategoriaSpesa
 
 from app.repositories import spesa_repository
 
-from app.schemas.spesa import SpesaCreate
-from app.schemas.spesa import SpesaUpdate
+from app.schemas.spesa import SpesaCreate, SpesaUpdate
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
     veicolo = db.scalar(select(Veicolo).where(Veicolo.id_veicolo == veicolo_id))
