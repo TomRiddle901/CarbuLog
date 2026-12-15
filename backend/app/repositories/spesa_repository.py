@@ -15,7 +15,7 @@ def def_by_veicolo(db: Session, veicolo_id: int) -> list[Spesa]:
 
 def create(db: Session, spesa: Spesa) -> Spesa:
     db.add(Spesa)
-    db.commit()
+    db.flush()
     db.refresh(spesa)
 
     return spesa
