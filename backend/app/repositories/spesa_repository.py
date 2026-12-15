@@ -19,3 +19,12 @@ def create(db: Session, spesa: Spesa) -> Spesa:
     db.refresh(spesa)
 
     return spesa
+
+def update(db: Session, spesa: Spesa, dati: dict) -> Spesa:
+    for campo, valore in dati.items():
+        setattr(spesa, campo, valore)
+
+    db.flush()
+    db.refresh(spesa)
+
+    return spesa
