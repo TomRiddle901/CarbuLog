@@ -12,3 +12,10 @@ def def_by_veicolo(db: Session, veicolo_id: int) -> list[Spesa]:
     statement = (select(Spesa).where(Spesa.veicolo_id == veicolo_id).order_by(Spesa.data_spesa.desc()))
 
     list(db.scalars(statement).all())
+
+def create(db: Session, spesa: Spesa) -> Spesa:
+    db.add(Spesa)
+    db.commit()
+    db.refresh(spesa)
+
+    return spesa
