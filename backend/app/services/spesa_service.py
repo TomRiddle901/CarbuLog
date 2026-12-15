@@ -6,7 +6,10 @@ from app.models.spesa import Spesa
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 from app.models.categoria_spesa import CategoriaSpesa
+
 from app.repositories import spesa_repository
+
+from app.schemas.spesa import SpesaCreate
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
     veicolo = db.scalar(select(Veicolo).where(Veicolo.id_veicolo == veicolo_id))
@@ -57,3 +60,27 @@ def get_spese_veicolo(db: Session, veicolo_id: int, utente_id: int) -> list[Spes
     verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
     return spesa_repository.get_by_veicolo(db, veicolo_id)
+
+def crea_spesa(db: Session, veicolo_id: int, utente_id: int, dati: SpesaCreate) -> Spesa:
+    verifica_accesso_veicolo(db, veicolo_id, utente_id)
+
+    verifica_categoria(db, dati.categoria_id, utente_id)
+
+    nuova_spesa = Spesa(
+        veicolo_id=veicolo_id,
+        utente_id=utente_id,
+        categoria_id=dati.categoria_id,
+        importo=dati.importo,
+        data_spesa=dati.data_spesa,
+        descrizione=dati.descrizione
+    )
+
+    try:
+        spesa_repository.create(db, nuova_spesa)
+        db.commit()
+        db.refresh(nuova_spesa)
+    except Exception:
+        db.rollback()
+        raise
+
+    return nuova_spesa
