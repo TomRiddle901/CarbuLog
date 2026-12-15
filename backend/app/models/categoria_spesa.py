@@ -9,9 +9,10 @@ class CategoriaSpesa(Base):
 
     __table_args__ = (
         UniqueConstraint(
+            "utente_id",
             "categoria_padre_id",
             "nome",
-            name="uq_categoria_spesa_padre_nome"
+            name="uq_categoria_spesa_utente_padre_nome"
         ),
     )
 
