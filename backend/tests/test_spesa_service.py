@@ -12,7 +12,7 @@ def crea_utente(db, nome, email):
 
     db.add(utente)
     db.flush()
-    return Utente
+    return utente
 
 def crea_veicolo(db, proprietario_id):
     veicolo = Veicolo(
