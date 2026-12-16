@@ -190,3 +190,22 @@ def test_proprietario_visualizza_tutte_le_spese(db):
     risultato = get_spese_veicolo(db, veicolo.id_veicolo, proprietario.id_utente)
 
     assert len(risultato) == 2
+
+def test_collaboratore_visualizza_tutte_le_sepese(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    crea_condivisione(db, categoria.id_categoria, veicolo.id_veicolo)
+
+    crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, categoria.id_categoria, "50.00")
+    crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, categoria.id_categoria, "30.00")
+
+    risultato = get_spese_veicolo(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente
+    )
+
+    assert len(risultato) == 2
