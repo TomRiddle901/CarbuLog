@@ -141,3 +141,15 @@ def test_categoria_personalizzata_di_altro_utente_negata(db):
         )
 
     assert errore.value.status_code == 403
+
+def test_categoria_inesistente(db):
+    utente = crea_utente(db, "Mario", "mario@test.it")
+
+    with pytest.raises(HTTPException) as errore:
+        verifica_categoria(
+            db,
+            999,
+            utente.id_utente
+        )
+
+    assert errore.value.status_code == 404
