@@ -1,6 +1,7 @@
+
 import pytest
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -11,19 +12,32 @@ from app.services.spesa_service import (
     get_spese_veicolo,
     crea_spesa
 )
+
 from app.models.utente import Utente
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 from app.models.categoria_spesa import CategoriaSpesa
 from app.models.spesa import Spesa
+
 from app.schemas.spesa import SpesaCreate
 
+
+# ------------------------------------------------------------------
+# Helper per la creazione dei dati di test
+# ------------------------------------------------------------------
+
 def crea_utente(db, nome, email):
-    utente = Utente(nome=nome, email=email, password_hash="hash_test")
+    utente = Utente(
+        nome=nome,
+        email=email,
+        password_hash="hash_test"
+    )
 
     db.add(utente)
     db.flush()
+
     return utente
+
 
 def crea_veicolo(db, proprietario_id):
     veicolo = Veicolo(
@@ -35,7 +49,9 @@ def crea_veicolo(db, proprietario_id):
 
     db.add(veicolo)
     db.flush()
+
     return veicolo
+
 
 def crea_condivisione(db, utente_id, veicolo_id, stato="ATTIVA"):
     condivisione = Condivisione(
@@ -43,12 +59,14 @@ def crea_condivisione(db, utente_id, veicolo_id, stato="ATTIVA"):
         veicolo_id=veicolo_id,
         ruolo="COLLABORATORE",
         stato=stato,
-        data_invito=__import__("datetime").datetime.now()
+        data_invito=datetime.now()
     )
 
     db.add(condivisione)
     db.flush()
+
     return condivisione
+
 
 def crea_categoria(db, nome, utente_id=None):
     categoria = CategoriaSpesa(
@@ -58,9 +76,11 @@ def crea_categoria(db, nome, utente_id=None):
 
     db.add(categoria)
     db.flush()
+
     return categoria
 
-def crea_spesa(db, veicolo_id, utente_id, categoria_id, importo):
+
+def inserisci_spesa_id(db, veicolo_id, utente_id, categoria_id, importo):
     spesa = Spesa(
         veicolo_id=veicolo_id,
         utente_id=utente_id,
@@ -72,8 +92,13 @@ def crea_spesa(db, veicolo_id, utente_id, categoria_id, importo):
 
     db.add(spesa)
     db.flush()
+
     return spesa
 
+
+# ------------------------------------------------------------------
+# Test verifica accesso al veicolo
+# ------------------------------------------------------------------
 
 def test_accesso_proprietario(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -123,6 +148,11 @@ def test_accesso_negato_senza_condivisione(db):
 
     assert errore.value.status_code == 404
 
+
+# ------------------------------------------------------------------
+# Test verifica categorie
+# ------------------------------------------------------------------
+
 def test_categoria_predefinita_accessibile_a_tutti(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
     categoria = crea_categoria(db, "Carburante")
@@ -135,8 +165,10 @@ def test_categoria_predefinita_accessibile_a_tutti(db):
 
     assert risultato.id_categoria == categoria.id_categoria
 
+
 def test_categoria_personalizzata_accessibile_al_proprietario(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
+
     categoria = crea_categoria(
         db,
         "Manutenzione auto",
@@ -151,11 +183,16 @@ def test_categoria_personalizzata_accessibile_al_proprietario(db):
 
     assert risultato.id_categoria == categoria.id_categoria
 
+
 def test_categoria_personalizzata_di_altro_utente_negata(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     altro_utente = crea_utente(db, "Luca", "luca@test.it")
 
-    categoria = crea_categoria(db, "Spese personali", proprietario.id_utente)
+    categoria = crea_categoria(
+        db,
+        "Spese personali",
+        proprietario.id_utente
+    )
 
     with pytest.raises(HTTPException) as errore:
         verifica_categoria(
@@ -165,6 +202,7 @@ def test_categoria_personalizzata_di_altro_utente_negata(db):
         )
 
     assert errore.value.status_code == 403
+
 
 def test_categoria_inesistente(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
@@ -178,35 +216,71 @@ def test_categoria_inesistente(db):
 
     assert errore.value.status_code == 404
 
+
+# ------------------------------------------------------------------
+# Test visualizzazione spese
+# ------------------------------------------------------------------
+
 def test_proprietario_visualizza_tutte_le_spese(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
     veicolo = crea_veicolo(db, proprietario.id_utente)
     categoria = crea_categoria(db, "Carburante")
 
-    crea_spesa(
-        db, veicolo.id_veicolo, proprietario.id_utente,
-        categoria.id_categoria, "50.00"
-    )
-    crea_spesa(
-        db, veicolo.id_veicolo, collaboratore.id_utente,
-        categoria.id_categoria, "30.00"
+    inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria.id_categoria,
+        "50.00"
     )
 
-    risultato = get_spese_veicolo(db, veicolo.id_veicolo, proprietario.id_utente)
+    inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente,
+        categoria.id_categoria,
+        "30.00"
+    )
+
+    risultato = get_spese_veicolo(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente
+    )
 
     assert len(risultato) == 2
 
-def test_collaboratore_visualizza_tutte_le_sepese(db):
+
+def test_collaboratore_visualizza_tutte_le_spese(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
     veicolo = crea_veicolo(db, proprietario.id_utente)
     categoria = crea_categoria(db, "Carburante")
 
-    crea_condivisione(db, collaboratore.id_utente, veicolo.id_veicolo)
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo
+    )
 
-    crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, categoria.id_categoria, "50.00")
-    crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, categoria.id_categoria, "30.00")
+    inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria.id_categoria,
+        "50.00"
+    )
+
+    inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente,
+        categoria.id_categoria,
+        "30.00"
+    )
 
     risultato = get_spese_veicolo(
         db,
@@ -216,10 +290,12 @@ def test_collaboratore_visualizza_tutte_le_sepese(db):
 
     assert len(risultato) == 2
 
+
 def test_utente_senza_accesso_non_visualizza_spese(db):
-    proprietatio = crea_utente(db, "Mario", "mario@test.it")
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
     altro_utente = crea_utente(db, "Luca", "luca@test.it")
-    veicolo = crea_veicolo(db, proprietatio.id_utente)
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
 
     with pytest.raises(HTTPException) as errore:
         get_spese_veicolo(
@@ -230,19 +306,30 @@ def test_utente_senza_accesso_non_visualizza_spese(db):
 
     assert errore.value.status_code == 404
 
+
+# ------------------------------------------------------------------
+# Test creazione spese tramite service
+# ------------------------------------------------------------------
+
 def test_proprietario_crea_spesa(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
+
     veicolo = crea_veicolo(db, proprietario.id_utente)
     categoria = crea_categoria(db, "Carburante")
 
     dati = SpesaCreate(
         categoria_id=categoria.id_categoria,
-        importo=Decimal("0.00"),
+        importo=Decimal("50.00"),
         data_spesa=date(2026, 12, 16),
         descrizione="Rifornimento"
     )
 
-    risultato = crea_spesa(db, veicolo.id_veicolo, proprietario.id_utente, dati)
+    risultato = crea_spesa(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        dati
+    )
 
     assert risultato.id_spesa is not None
     assert risultato.veicolo_id == veicolo.id_veicolo
@@ -250,13 +337,19 @@ def test_proprietario_crea_spesa(db):
     assert risultato.importo == Decimal("50.00")
     assert risultato.descrizione == "Rifornimento"
 
+
 def test_collaboratore_crea_spesa(db):
-    proprietatio = crea_utente(db, "Mario", "mario@test.it")
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
     collaboratore = crea_utente(db, "Luca", "luca@test.it")
-    veicolo = crea_veicolo(db, proprietatio.id_utente)
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
     categoria = crea_categoria(db, "Carburante")
 
-    crea_condivisione(db, collaboratore.id_utente, veicolo.id_veicolo)
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo
+    )
 
     dati = SpesaCreate(
         categoria_id=categoria.id_categoria,
@@ -264,17 +357,24 @@ def test_collaboratore_crea_spesa(db):
         data_spesa=date(2026, 12, 16)
     )
 
-    risultato = crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, dati)
+    risultato = crea_spesa(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente,
+        dati
+    )
 
     assert risultato.utente_id == collaboratore.id_utente
     assert risultato.veicolo_id == veicolo.id_veicolo
     assert risultato.importo == Decimal("50.00")
     assert risultato.descrizione is None
 
+
 def test_utente_senza_accesso_non_crea_spesa(db):
-    proprietatio = crea_utente(db, "Mario", "mario@test.it")
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
     altro_utente = crea_utente(db, "Luca", "luca@test.it")
-    veicolo = crea_veicolo(db, proprietatio.id_utente)
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
     categoria = crea_categoria(db, "Carburante")
 
     dati = SpesaCreate(
@@ -284,18 +384,33 @@ def test_utente_senza_accesso_non_crea_spesa(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_spesa(db, veicolo.id_veicolo, altro_utente.id_utente, dati)
+        crea_spesa(
+            db,
+            veicolo.id_veicolo,
+            altro_utente.id_utente,
+            dati
+        )
 
     assert errore.value.status_code == 404
 
+
 def test_non_si_puo_usare_categoria_di_altro_utente(db):
-    proprietatio = crea_utente(db, "Mario", "mario@test.it")
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
     collaboratore = crea_utente(db, "Luca", "luca@test.it")
-    veicolo = crea_veicolo(db, proprietatio.id_utente)
 
-    categoria = crea_categoria(db, "Spese personali", proprietatio.id_utente)
+    veicolo = crea_veicolo(db, proprietario.id_utente)
 
-    crea_condivisione(db, collaboratore.id_utente, veicolo.id_veicolo)
+    categoria = crea_categoria(
+        db,
+        "Spese personali",
+        proprietario.id_utente
+    )
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo
+    )
 
     dati = SpesaCreate(
         categoria_id=categoria.id_categoria,
@@ -304,15 +419,26 @@ def test_non_si_puo_usare_categoria_di_altro_utente(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, dati)
+        crea_spesa(
+            db,
+            veicolo.id_veicolo,
+            collaboratore.id_utente,
+            dati
+        )
 
     assert errore.value.status_code == 403
 
+
 def test_creazione_spesa_con_categoria_personalizzata_propria(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
+
     veicolo = crea_veicolo(db, proprietario.id_utente)
 
-    categoria = crea_categoria(db, "Spese personali", proprietario.id_utente)
+    categoria = crea_categoria(
+        db,
+        "Spese personali",
+        proprietario.id_utente
+    )
 
     dati = SpesaCreate(
         categoria_id=categoria.id_categoria,
@@ -320,6 +446,11 @@ def test_creazione_spesa_con_categoria_personalizzata_propria(db):
         data_spesa=date(2026, 12, 16)
     )
 
-    risultato = crea_spesa(db, veicolo.id_veicolo, proprietario.id_utente, dati)
+    risultato = crea_spesa(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        dati
+    )
 
     assert risultato.categoria_id == categoria.id_categoria
