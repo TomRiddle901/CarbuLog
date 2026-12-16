@@ -270,3 +270,20 @@ def test_collaboratore_crea_spesa(db):
     assert risultato.veicolo_id == veicolo.id_veicolo
     assert risultato.importo == Decimal("50.00")
     assert risultato.descrizione is None
+
+def test_utente_senza_accesso_non_crea_spesa(db):
+    proprietatio = crea_utente(db, "Mario", "mario@test.it")
+    altro_utente = crea_utente(db, "Luca", "luca@test.it")
+    veicolo = crea_veicolo(db, proprietatio.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    dati = SpesaCreate(
+        categoria_id=categoria.id_categoria,
+        importo=Decimal("50.00"),
+        data_spesa=date(2026, 12, 16)
+    )
+
+    with pytest.raises(HTTPException) as errore:
+        crea_spesa(db, veicolo.id_veicolo, altro_utente.id_utente, dati)
+
+    assert errore.value.status_code == 404
