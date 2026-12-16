@@ -1,12 +1,16 @@
 import pytest
 
+from datetime import date
+from decimal import Decimal
+
 from fastapi import HTTPException
 
-from app.services.spesa_service import verifica_accesso_veicolo, verifica_categoria
+from app.services.spesa_service import verifica_accesso_veicolo, verifica_categoria, get_spese_veicolo
 from app.models.utente import Utente
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 from app.models.categoria_spesa import CategoriaSpesa
+from app.models.spesa import Spesa
 
 def crea_utente(db, nome, email):
     utente = Utente(nome=nome, email=email, password_hash="hash_test")
@@ -49,6 +53,20 @@ def crea_categoria(db, nome, utente_id=None):
     db.add(categoria)
     db.flush()
     return categoria
+
+def crea_spesa(db, veicolo_id, utente_id, categoria_id, importo):
+    spesa = Spesa(
+        veicolo_id=veicolo_id,
+        utente_id=utente_id,
+        categoria_id=categoria_id,
+        importo=Decimal(importo),
+        data_spesa=date(2026, 12, 16),
+        descrizione="Spesa di test"
+    )
+
+    db.add(spesa)
+    db.flush()
+    return spesa
 
 
 def test_accesso_proprietario(db):
