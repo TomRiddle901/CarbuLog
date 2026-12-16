@@ -209,3 +209,17 @@ def test_collaboratore_visualizza_tutte_le_sepese(db):
     )
 
     assert len(risultato) == 2
+
+def test_utente_senza_accesso_non_visualizza_spese(db):
+    proprietatio = crea_utente(db, "Mario", "mario@test.it")
+    altro_utente = crea_utente(db, "Luca", "luca@test.it")
+    veicolo = crea_veicolo(db, proprietatio.id_utente)
+
+    with pytest.raises(HTTPException) as errore:
+        get_spese_veicolo(
+            db,
+            veicolo.id_veicolo,
+            altro_utente.id_utente
+        )
+
+    assert errore.value.status_code == 404
