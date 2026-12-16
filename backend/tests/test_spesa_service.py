@@ -98,3 +98,15 @@ def test_accesso_negato_senza_condivisione(db):
         )
 
     assert errore.value.status_code == 404
+
+def test_categoria_predefinita_accessibile_a_tutti(db):
+    utente = crea_utente(db, "Mario", "mario@test.it")
+    categoria = crea_categoria(db, "Carburante")
+
+    risultato = {
+        db,
+        categoria.id_categoria,
+        utente.id_utente
+    }
+
+    assert risultato.id_categoria == categoria.id_categoria
