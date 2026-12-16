@@ -103,10 +103,26 @@ def test_categoria_predefinita_accessibile_a_tutti(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
     categoria = crea_categoria(db, "Carburante")
 
-    risultato = {
+    risultato = verifica_categoria(
         db,
         categoria.id_categoria,
         utente.id_utente
-    }
+    )
+
+    assert risultato.id_categoria == categoria.id_categoria
+
+def test_categoria_personalizzata_accessibile_al_proprietario(db):
+    utente = crea_utente(db, "Mario", "mario@test.it")
+    categoria = crea_categoria(
+        db,
+        "Manutenzione auto",
+        utente.id_utente
+    )
+
+    risultato = verifica_categoria(
+        db,
+        categoria.id_categoria,
+        utente.id_utente
+    )
 
     assert risultato.id_categoria == categoria.id_categoria
