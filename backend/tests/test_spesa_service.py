@@ -543,3 +543,41 @@ def test_collaboratore_modifica_propria_spesa(db):
     assert risultato.importo == Decimal("65.00")
     assert risultato.descrizione == "Manutenzione ordinaria"
     assert risultato.utente_id == collaboratore.id_utente
+
+
+def test_collaboratore_non_modifica_spesa_del_proprietario(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo
+    )
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria.id_categoria,
+        "50.00"
+    )
+
+    dati = SpesaUpdate(
+        importo=Decimal("100.00")
+    )
+
+    with pytest.raises(HTTPException) as errore:
+        modifica_spesa(
+            db,
+            veicolo.id_veicolo,
+            spesa.id_spesa,
+            collaboratore.id_utente,
+            dati
+        )
+
+    assert errore.value.status_code == 403
+    assert spesa.importo == Decimal("50.00")
