@@ -197,7 +197,7 @@ def test_collaboratore_visualizza_tutte_le_sepese(db):
     veicolo = crea_veicolo(db, proprietario.id_utente)
     categoria = crea_categoria(db, "Carburante")
 
-    crea_condivisione(db, categoria.id_categoria, veicolo.id_veicolo)
+    crea_condivisione(db, collaboratore.id_utente, veicolo.id_veicolo)
 
     crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, categoria.id_categoria, "50.00")
     crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, categoria.id_categoria, "30.00")
