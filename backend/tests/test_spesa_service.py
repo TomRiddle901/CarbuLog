@@ -10,7 +10,8 @@ from app.services.spesa_service import (
     verifica_accesso_veicolo,
     verifica_categoria,
     get_spese_veicolo,
-    crea_spesa
+    crea_spesa,
+    modifica_spesa
 )
 
 from app.models.utente import Utente
@@ -19,7 +20,7 @@ from app.models.condivisione import Condivisione
 from app.models.categoria_spesa import CategoriaSpesa
 from app.models.spesa import Spesa
 
-from app.schemas.spesa import SpesaCreate
+from app.schemas.spesa import SpesaCreate, SpesaUpdate
 
 
 # ------------------------------------------------------------------
@@ -454,3 +455,44 @@ def test_creazione_spesa_con_categoria_personalizzata_propria(db):
     )
 
     assert risultato.categoria_id == categoria.id_categoria
+
+
+def test_proprietario_modifica_spesa_del_collaboratore(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente,
+        categoria.id_categoria,
+        "30.00"
+    )
+
+    nuova_categoria = crea_categoria(
+        db,
+        "Manutenzione",
+        proprietario.id_utente
+    )
+
+    dati = SpesaUpdate(
+        categoria_id=nuova_categoria.id_categoria,
+        importo=Decimal("75.00"),
+        descrizione="Manutenzione ordinaria"
+    )
+
+    risultato = modifica_spesa(
+        db,
+        veicolo.id_veicolo,
+        spesa.id_spesa,
+        proprietario.id_utente,
+        dati
+    )
+
+    assert risultato.categoria_id == nuova_categoria.id_categoria
+    assert risultato.importo == Decimal("75.00")
+    assert risultato.descrizione == "Manutenzione ordinaria"
+    assert risultato.utente_id == collaboratore.id_utente
