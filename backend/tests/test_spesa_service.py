@@ -725,7 +725,8 @@ def test_utente_senza_accesso_non_elimina_spesa(db):
     assert db.get(Spesa, spesa_id) is not None
 
 
-def test_non_si_puo_modificare_spesa_di_un_altro_veicolo(db):
+
+def test_non_si_puo_eliminare_spesa_di_un_altro_veicolo(db):
     proprietario_a = crea_utente(db, "Mario", "mario@test.it")
     proprietario_b = crea_utente(db, "Luca", "luca@test.it")
 
@@ -742,18 +743,15 @@ def test_non_si_puo_modificare_spesa_di_un_altro_veicolo(db):
         "50.00"
     )
 
-    dati = SpesaUpdate(
-        importo=Decimal("100.00")
-    )
+    spesa_id = spesa.id_spesa
 
     with pytest.raises(HTTPException) as errore:
-        modifica_spesa(
+        elimina_spesa(
             db,
             veicolo_a.id_veicolo,
-            spesa.id_spesa,
             proprietario_a.id_utente,
-            dati
+            spesa_id
         )
 
     assert errore.value.status_code == 404
-    assert spesa.importo == Decimal("50.00")
+    assert db.get(Spesa, spesa_id) is not None
