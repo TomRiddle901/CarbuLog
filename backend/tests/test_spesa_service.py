@@ -308,3 +308,18 @@ def test_non_si_puo_usare_categoria_di_altro_utente(db):
 
     assert errore.value.status_code == 403
 
+def test_creazione_spesa_con_categoria_personalizzata_propria(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    categoria = crea_categoria(db, "Spese personali", proprietario.id_utente)
+
+    dati = SpesaCreate(
+        categoria_id=categoria.id_categoria,
+        importo=Decimal("45.00"),
+        data_spesa=date(2026, 12, 16)
+    )
+
+    risultato = crea_spesa(db, veicolo.id_veicolo, proprietario.id_utente, dati)
+
+    assert risultato.categoria_id == categoria.id_categoria
