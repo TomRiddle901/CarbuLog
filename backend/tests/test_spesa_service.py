@@ -661,3 +661,37 @@ def test_collaboratore_elimina_propria_spesa(db):
 
     assert risultato is None
     assert db.get(Spesa, spesa_id) is None
+
+def test_collaboratore_non_elimina_spesa_del_proprietario(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo
+    )
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria.id_categoria,
+        "50.00"
+    )
+
+    spesa_id = spesa.id_spesa
+
+    with pytest.raises(HTTPException) as errore:
+        elimina_spesa(
+            db,
+            veicolo.id_veicolo,
+            collaboratore.id_utente,
+            spesa_id
+        )
+
+    assert errore.value.status_code == 403
+    assert db.get(Spesa, spesa_id) is not None
