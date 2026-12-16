@@ -46,7 +46,7 @@ def crea_categoria(db, nome, utente_id=None):
         utente_id=utente_id
     )
 
-    db.add()
+    db.add(categoria)
     db.flush()
     return categoria
 
