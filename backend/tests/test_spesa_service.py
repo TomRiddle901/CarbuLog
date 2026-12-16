@@ -126,3 +126,18 @@ def test_categoria_personalizzata_accessibile_al_proprietario(db):
     )
 
     assert risultato.id_categoria == categoria.id_categoria
+
+def test_categoria_personalizzata_di_altro_utente_negata(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    altro_utente = crea_utente(db, "Luca", "luca@test.it")
+
+    categoria = crea_categoria(db, "Spese personali", proprietario.id_utente)
+
+    with pytest.raises(HTTPException) as errore:
+        verifica_categoria(
+            db,
+            categoria.id_categoria,
+            altro_utente.id_utente
+        )
+
+    assert errore.value.status_code == 403
