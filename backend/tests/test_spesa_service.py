@@ -5,12 +5,18 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 
-from app.services.spesa_service import verifica_accesso_veicolo, verifica_categoria, get_spese_veicolo
+from app.services.spesa_service import (
+    verifica_accesso_veicolo,
+    verifica_categoria,
+    get_spese_veicolo,
+    crea_spesa
+)
 from app.models.utente import Utente
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 from app.models.categoria_spesa import CategoriaSpesa
 from app.models.spesa import Spesa
+from app.schemas.spesa import SpesaCreate
 
 def crea_utente(db, nome, email):
     utente = Utente(nome=nome, email=email, password_hash="hash_test")
@@ -223,3 +229,23 @@ def test_utente_senza_accesso_non_visualizza_spese(db):
         )
 
     assert errore.value.status_code == 404
+
+def test_proprietario_crea_spesa(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    dati = SpesaCreate(
+        categoria_id=categoria.id_categoria,
+        importo=Decimal("0.00"),
+        data_spesa=date(2026, 12, 16),
+        descrizione="Rifornimento"
+    )
+
+    risultato = crea_spesa(db, veicolo.id_veicolo, proprietario.id_utente, dati)
+
+    assert risultato.id_spesa is not None
+    assert risultato.veicolo_id == veicolo.id_veicolo
+    assert risultato.utente_id == proprietario.id_utente
+    assert risultato.importo == Decimal("50.00")
+    assert risultato.descrizione == "Rifornimento"
