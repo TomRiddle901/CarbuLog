@@ -2,10 +2,11 @@ import pytest
 
 from fastapi import HTTPException
 
-from app.services.spesa_service import verifica_accesso_veicolo
+from app.services.spesa_service import verifica_accesso_veicolo, verifica_categoria
 from app.models.utente import Utente
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
+from app.models.categoria_spesa import CategoriaSpesa
 
 def crea_utente(db, nome, email):
     utente = Utente(nome=nome, email=email, password_hash="hash_test")
@@ -38,6 +39,16 @@ def crea_condivisione(db, utente_id, veicolo_id, stato="ATTIVA"):
     db.add(condivisione)
     db.flush()
     return condivisione
+
+def crea_categoria(db, nome, utente_id=None):
+    categoria = CategoriaSpesa(
+        nome=nome,
+        utente_id=utente_id
+    )
+
+    db.add()
+    db.flush()
+    return categoria
 
 
 def test_accesso_proprietario(db):
