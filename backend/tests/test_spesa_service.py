@@ -11,7 +11,8 @@ from app.services.spesa_service import (
     verifica_categoria,
     get_spese_veicolo,
     crea_spesa,
-    modifica_spesa
+    modifica_spesa,
+    elimina_spesa
 )
 
 from app.models.utente import Utente
@@ -22,10 +23,7 @@ from app.models.spesa import Spesa
 
 from app.schemas.spesa import SpesaCreate, SpesaUpdate
 
-
-# ------------------------------------------------------------------
 # Helper per la creazione dei dati di test
-# ------------------------------------------------------------------
 
 def crea_utente(db, nome, email):
     utente = Utente(
@@ -96,10 +94,7 @@ def inserisci_spesa_id(db, veicolo_id, utente_id, categoria_id, importo):
 
     return spesa
 
-
-# ------------------------------------------------------------------
 # Test verifica accesso al veicolo
-# ------------------------------------------------------------------
 
 def test_accesso_proprietario(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -149,10 +144,7 @@ def test_accesso_negato_senza_condivisione(db):
 
     assert errore.value.status_code == 404
 
-
-# ------------------------------------------------------------------
 # Test verifica categorie
-# ------------------------------------------------------------------
 
 def test_categoria_predefinita_accessibile_a_tutti(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
@@ -217,10 +209,7 @@ def test_categoria_inesistente(db):
 
     assert errore.value.status_code == 404
 
-
-# ------------------------------------------------------------------
 # Test visualizzazione spese
-# ------------------------------------------------------------------
 
 def test_proprietario_visualizza_tutte_le_spese(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -307,10 +296,7 @@ def test_utente_senza_accesso_non_visualizza_spese(db):
 
     assert errore.value.status_code == 404
 
-
-# ------------------------------------------------------------------
 # Test creazione spese tramite service
-# ------------------------------------------------------------------
 
 def test_proprietario_crea_spesa(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -613,3 +599,31 @@ def test_utente_senza_accesso_non_modifica_spesa(db):
 
     assert errore.value.status_code == 404
     assert spesa.importo == Decimal("50.00")
+
+
+def test_proprietario_elimina_spesa_del_collaboratore(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente,
+        categoria.id_categoria,
+        "30.00"
+    )
+
+    spesa_id = spesa.id_spesa
+
+    risultato = elimina_spesa(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        spesa_id
+    )
+
+    assert risultato is None
+    assert db.get(Spesa, spesa_id) is None
