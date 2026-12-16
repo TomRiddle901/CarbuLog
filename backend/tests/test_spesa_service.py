@@ -496,3 +496,50 @@ def test_proprietario_modifica_spesa_del_collaboratore(db):
     assert risultato.importo == Decimal("75.00")
     assert risultato.descrizione == "Manutenzione ordinaria"
     assert risultato.utente_id == collaboratore.id_utente
+
+
+def test_collaboratore_modifica_propria_spesa(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    categoria = crea_categoria(db, "Carburante")
+    nuova_categoria = crea_categoria(
+        db,
+        "Manutenzione",
+        collaboratore.id_utente
+    )
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo
+    )
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente,
+        categoria.id_categoria,
+        "30.00"
+    )
+
+    dati = SpesaUpdate(
+        categoria_id=nuova_categoria.id_categoria,
+        importo=Decimal("65.00"),
+        descrizione="Manutenzione ordinaria"
+    )
+
+    risultato = modifica_spesa(
+        db,
+        veicolo.id_veicolo,
+        spesa.id_spesa,
+        collaboratore.id_utente,
+        dati
+    )
+
+    assert risultato.categoria_id == nuova_categoria.id_categoria
+    assert risultato.importo == Decimal("65.00")
+    assert risultato.descrizione == "Manutenzione ordinaria"
+    assert risultato.utente_id == collaboratore.id_utente
