@@ -287,3 +287,24 @@ def test_utente_senza_accesso_non_crea_spesa(db):
         crea_spesa(db, veicolo.id_veicolo, altro_utente.id_utente, dati)
 
     assert errore.value.status_code == 404
+
+def test_non_si_puo_usare_categoria_di_altro_utente(db):
+    proprietatio = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+    veicolo = crea_veicolo(db, proprietatio.id_utente)
+
+    categoria = crea_categoria(db, "Spese personali", proprietatio.id_utente)
+
+    crea_condivisione(db, collaboratore.id_utente, veicolo.id_veicolo)
+
+    dati = SpesaCreate(
+        categoria_id=categoria.id_categoria,
+        importo=Decimal("20.00"),
+        data_spesa=date(2026, 12, 16)
+    )
+
+    with pytest.raises(HTTPException) as errore:
+        crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, dati)
+
+    assert errore.value.status_code == 403
+
