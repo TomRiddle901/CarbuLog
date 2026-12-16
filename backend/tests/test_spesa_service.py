@@ -249,3 +249,24 @@ def test_proprietario_crea_spesa(db):
     assert risultato.utente_id == proprietario.id_utente
     assert risultato.importo == Decimal("50.00")
     assert risultato.descrizione == "Rifornimento"
+
+def test_collaboratore_crea_spesa(db):
+    proprietatio = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+    veicolo = crea_veicolo(db, proprietatio.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    crea_condivisione(db, collaboratore.id_utente, veicolo.id_veicolo)
+
+    dati = SpesaCreate(
+        categoria_id=categoria.id_categoria,
+        importo=Decimal("50.00"),
+        data_spesa=date(2026, 12, 16)
+    )
+
+    risultato = crea_spesa(db, veicolo.id_veicolo, collaboratore.id_utente, dati)
+
+    assert risultato.utente_id == collaboratore.id_utente
+    assert risultato.veicolo_id == veicolo.id_veicolo
+    assert risultato.importo == Decimal("50.00")
+    assert risultato.descrizione is None
