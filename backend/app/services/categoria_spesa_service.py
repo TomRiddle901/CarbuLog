@@ -1,3 +1,4 @@
+from docutils.nodes import date
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -47,16 +48,23 @@ def verifica_unicita(db: Session, nome: str, utente_id: int | None, categoria_pa
 
 def crea_categoria(db: Session, utente_id: int, dati: CategoriaSpesaCreate) -> CategoriaSpesa:
     categoria_padre_id = dati.categoria_padre_id
+    nome = dati.nome.strip()
+
+    if not nome:
+        raise HTTPException(
+            status_code=422,
+            detail="Il nome della categoria non può essere vuoto"
+        )
 
     if categoria_padre_id is not None:
         verifica_categoria_padre(db, categoria_padre_id, utente_id)
 
-    verifica_unicita(db, dati.nome, utente_id, categoria_padre_id)
+    verifica_unicita(db, nome, utente_id, categoria_padre_id)
 
     nuova_categoria = CategoriaSpesa(
         utente_id=utente_id,
         categoria_padre_id=categoria_padre_id,
-        nome=dati.nome,
+        nome=nome,
         descrizione=dati.descrizione
     )
 
