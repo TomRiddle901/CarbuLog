@@ -996,3 +996,48 @@ def test_modifica_solo_categoria(db):
     assert spesa_modificata.categoria_id == nuova_categoria.id_categoria
     assert spesa_modificata.importo == importo_originale
     assert spesa_modificata.data_spesa == data_originale
+
+def test_collaboratore_non_puo_cambiare_categoria_con_quella_di_un_altro_utente(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo
+    )
+
+    categoria_originale = crea_categoria(db, "Carburante")
+    categoria_altrui = crea_categoria(
+        db,
+        "Manutenzione",
+        utente_id=proprietario.id_utente
+    )
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente,
+        categoria_originale.id_categoria,
+        "50.00"
+    )
+
+    spesa_id = spesa.id_spesa
+
+    dati = SpesaUpdate(categoria_id=categoria_altrui.id_categoria)
+
+    with pytest.raises(HTTPException) as errore:
+        modifica_spesa(
+            db,
+            veicolo.id_veicolo,
+            spesa_id,
+            collaboratore.id_utente,
+            dati
+        )
+
+    assert errore.value.status_code == 403
+
+    spesa_verificata = db.get(Spesa, spesa_id)
+    assert spesa_verificata.categoria_id == categoria_originale.id_categoria
