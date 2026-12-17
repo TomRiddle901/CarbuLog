@@ -963,3 +963,36 @@ def test_modifica_solo_data(db):
     assert spesa_modificata.data_spesa == nuova_data
     assert spesa_modificata.importo == importo_originale
     assert spesa_modificata.descrizione == descrizione_originale
+
+def test_modifica_solo_categoria(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    categoria_originale = crea_categoria(db, "Carburante")
+    nuova_categoria = crea_categoria(db, "Manutenzione")
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria_originale.id_categoria,
+        "50.00"
+    )
+
+    spesa_id = spesa.id_spesa
+    importo_originale = spesa.importo
+    data_originale = spesa.data_spesa
+
+    dati = SpesaUpdate(categoria_id=nuova_categoria.id_categoria)
+
+    spesa_modificata = modifica_spesa(
+        db,
+        veicolo.id_veicolo,
+        spesa_id,
+        proprietario.id_utente,
+        dati
+    )
+
+    assert spesa_modificata.categoria_id == nuova_categoria.id_categoria
+    assert spesa_modificata.importo == importo_originale
+    assert spesa_modificata.data_spesa == data_originale
