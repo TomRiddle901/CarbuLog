@@ -786,3 +786,25 @@ def test_non_si_puo_eliminare_spesa_di_un_altro_veicolo(db):
 
     assert errore.value.status_code == 404
     assert db.get(Spesa, spesa_id) is not None
+
+def test_accesso_negato_condivisione_in_attesa(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo,
+        stato="IN_ATTESA"
+    )
+
+    with pytest.raises(HTTPException) as errore:
+        verifica_accesso_veicolo(
+            db,
+            veicolo.id_veicolo,
+            collaboratore.id_utente
+        )
+
+    assert errore.value.status_code == 404
