@@ -6,6 +6,7 @@ from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 from app.models.alimentazione import Alimentazione
 from app.models.veicolo_alimentazione import VeicoloAlimentazione
+from app.repositories import rifornimento_repository
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
     veicolo = db.scalar(
@@ -60,3 +61,8 @@ def verifica_alimentazione(db: Session, veicolo_id: int, alimentazione_id: int) 
         )
 
     return alimentazione
+
+def get_rifornimenti_veicolo(db: Session, veicolo_id: int, utente_id: int):
+    verifica_accesso_veicolo(db, veicolo_id, utente_id)
+
+    return rifornimento_repository.get_by_veicolo(db, veicolo_id)
