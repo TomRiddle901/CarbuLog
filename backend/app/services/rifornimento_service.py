@@ -9,7 +9,7 @@ from app.models.condivisione import Condivisione
 from app.models.alimentazione import Alimentazione
 from app.models.veicolo_alimentazione import VeicoloAlimentazione
 from app.models.rifornimento import Rifornimento
-from app.schemas.rifornimento import RifornimentoCreate
+from app.schemas.rifornimento import RifornimentoCreate, RifornimentoUpdate
 from app.repositories import rifornimento_repository
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
@@ -134,6 +134,113 @@ def crea_rifornimento(
         db.refresh(rifornimento)
 
         return rifornimento
+    except Exception:
+        db.rollback()
+        raise
+
+def modifica_rifornimento(
+        db: Session,
+        veicolo_id: int,
+        rifornimento_id: int,
+        utente_id: int,
+        dati: RifornimentoUpdate
+) -> Rifornimento:
+    # Verifica l'accesso al veicolo di origine
+    veicolo_origine = verifica_accesso_veicolo(db, veicolo_id, utente_id)
+
+    rifornimento = rifornimento_repository.get_by_id(db, rifornimento_id)
+
+    if rifornimento is None or rifornimento.veicolo_id != veicolo_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Rifornimento non trovato"
+        )
+
+    # Il collaboratore può modificare soltanto i propri rifornimenti
+    if veicolo_origine.proprietario_id != utente_id and rifornimento.created_by != utente_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Non puoi modificare questo rifornimento"
+        )
+
+    dati_modifica = dati.model_dump(exclude_unset=True)
+
+    # Determina il veicolo di destinazione
+    veicolo_destinazione_id = dati_modifica.get("veicolo_id", veicolo_id)
+
+    # Verifica l'accesso al veicolo di destinazione
+    verifica_accesso_veicolo(db, veicolo_destinazione_id, utente_id)
+
+    # Determina l'alimentazione finale
+    alimentazione_id = dati_modifica.get("tipo_alimentazione", rifornimento.tipo_alimentazione)
+
+    try:
+        # Verifica che l'alimentazione sia associata al veicolo di destinazione
+        alimentazione = verifica_alimentazione(db, veicolo_destinazione_id, alimentazione_id)
+
+        elettrica = alimentazione.unita_predefinita == "kWh"
+
+        # Determina i valori finali dei campi
+        quantita = dati_modifica.get("quantita", rifornimento.quantita)
+
+        importo_totale = dati_modifica.get("importo_totale", rifornimento.importo_totale)
+
+        prezzo_unitario = dati_modifica.get("prezzo_unitario", rifornimento.prezzo_unitario)
+
+        tipo_ricarica = dati_modifica.get("tipo_ricarica", rifornimento.tipo_ricarica)
+
+        # Le alimentazioni non elettriche richiedono la quantità
+        if not elettrica and quantita is None:
+            raise HTTPException(
+                status_code=422,
+                detail="La quantità è obbligatoria per questa alimentazione"
+            )
+
+        # Il tipo di ricarica è ammeso solo per le alimentazioni elettriche
+        if not elettrica and tipo_ricarica is not None:
+            if "tipo_ricarica" in dati_modifica:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Il tipo di ricarica è ammesso solo per le alimentazioni elettriche"
+                )
+            # Se il rifornimento diventa non elettrico, eliminiamo il vecchio tipo di ricarica
+            tipo_ricarica = None
+
+        # Ricalcoli economici
+        ha_importo = "importo_totale" in dati_modifica
+        ha_quantita = "quantita" in dati_modifica
+        ha_prezzo = "prezzo_unitario" in dati_modifica
+
+        # Importo totale e quantità prevalgono sul prezzo unitario
+        if ha_importo and ha_quantita and importo_totale is not None and quantita is not None:
+            prezzo_unitario = calcola_prezzo_unitario(importo_totale, quantita)
+
+        # Prezzo unitario e quantità determinano l'importo totale
+        elif ha_importo and ha_quantita and prezzo_unitario is not None and quantita is not None:
+            if quantita == 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Impossibile calcolare l'importo totale con quantità zaro"
+                )
+
+            importo_totale = (prezzo_unitario * quantita).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        # Aggiorna i campi derivati
+        dati_modifica["veicolo_id"] = veicolo_destinazione_id
+        dati_modifica["tipo_alimentazione"] = alimentazione_id
+        dati_modifica["unita_misura"] = alimentazione.unita_predefinita
+        dati_modifica["tipo_ricarica"] = tipo_ricarica
+
+        if (ha_importo and ha_quantita) or (ha_prezzo and ha_quantita):
+            dati_modifica["importo_totale"] = importo_totale
+            dati_modifica["prezzo_unitario"] = prezzo_unitario
+
+        rifornimento_repository.update(db, rifornimento, dati_modifica)
+
+        db.commit()
+        db.refresh(rifornimento)
+        return rifornimento
+
     except Exception:
         db.rollback()
         raise
