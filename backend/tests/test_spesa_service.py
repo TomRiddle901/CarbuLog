@@ -830,3 +830,15 @@ def test_accesso_negato_condivisione_revocata(db):
         )
 
     assert errore.value.status_code == 404
+
+def test_accesso_veicolo_inesistente(db):
+    utente = crea_utente(db, "Mario", "mario@test.it")
+
+    with pytest.raises(HTTPException) as errore:
+        verifica_accesso_veicolo(
+            db,
+            veicolo_id=9999,
+            utente_id=utente.id_utente
+        )
+
+    assert errore.value.status_code == 404
