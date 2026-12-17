@@ -18,13 +18,20 @@ from app.models.spesa import Spesa
 from app.models.manutenzione import Manutenzione
 from app.models.promemoria import Promemoria
 
-
 @pytest.fixture
 def db():
     engine = create_engine("sqlite://")
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, record):
+        connection.create_collation(
+            "utf8mb4_uca1400_as_ci",
+            lambda a, b: (
+                (a.casefold() > b.casefold())
+                - (a.casefold() < b.casefold())
+            )
+        )
+
         cursor = connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
