@@ -11,7 +11,6 @@ from app.models.veicolo_alimentazione import VeicoloAlimentazione
 from app.models.rifornimento import Rifornimento
 from app.schemas.rifornimento import RifornimentoCreate
 from app.repositories import rifornimento_repository
-from app.repositories import rifornimento_repository
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
     veicolo = db.scalar(
@@ -80,3 +79,61 @@ def calcola_prezzo_unitario(importo_totale: Decimal, quantita: Decimal) -> Decim
         )
 
     return (importo_totale / quantita).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+def crea_rifornimento(
+        db: Session,
+        veicolo_id: int,
+        utente_id: int,
+        dati: RifornimentoCreate
+) -> Rifornimento:
+    # Verifica accesso al veicolo
+    verifica_accesso_veicolo(db, veicolo_id, utente_id)
+
+    # Verifica esistenza e associazione dell'alimentazione
+    alimentazione = verifica_alimentazione(db, veicolo_id, dati.tipo_alimentazione)
+
+    elettrica = alimentazione.unita_predefinita == "kWh"
+
+    # Le alimentazioni non elettriche richiedono la quantità
+    if not elettrica and dati.tipo_ricarica is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="Il tipo di ricarica è ammesso solo per alimentazioni elettriche"
+        )
+
+    # Se è presente la quantità, calcola il prezzo unitario
+    prezzo_unitario = dati.prezzo_unitario
+
+    if dati.quantita is not None:
+        prezzo_unitario = calcola_prezzo_unitario(dati.importo_totale, dati.quantita)
+
+    try:
+        rifornimento = Rifornimento(
+            veicolo_id=veicolo_id,
+            created_by=utente_id,
+            data_ora=dati.data_ora,
+            tipo_alimentazione=dati.tipo_alimentazione,
+            importo_totale=dati.importo_totale,
+            quantita=dati.quantita,
+            unita_misura=alimentazione.unita_predefinita,
+            prezzo_unitario=dati.prezzo_unitario,
+            chilometraggio=dati.chilometraggio,
+            km_ultimo_rifornimento=dati.km_ultimo_rifornimento,
+            completamento=dati.completamento,
+            metodo_pagamento=dati.metodo_pagamento,
+            distributore=dati.distributore,
+            indirizzo=dati.indirizzo,
+            identificativo_colonnina=dati.identificativo_colonnina,
+            tipo_ricarica=dati.tipo_ricarica,
+            note=dati.note
+        )
+
+        rifornimento_repository.create(db, rifornimento)
+
+        db.commit()
+        db.refresh(rifornimento)
+
+        return rifornimento
+    except Exception:
+        db.rollback()
+        raise
