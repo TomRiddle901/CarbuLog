@@ -1147,6 +1147,8 @@ def test_rollback_modifica_spesa(db, monkeypatch):
 
     spesa_id = spesa.id_spesa
 
+    db.commit()
+
     def modifica_e_fallisce(db, spesa, dati):
         for campo, valore in dati.items():
             setattr(spesa, campo, valore)
@@ -1191,6 +1193,8 @@ def test_rollback_eliminazione_spesa(db, monkeypatch):
     )
 
     spesa_id = spesa.id_spesa
+
+    db.commit()
 
     def elimina_e_fallisce(db, spesa):
         db.delete(spesa)
