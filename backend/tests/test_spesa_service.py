@@ -808,3 +808,25 @@ def test_accesso_negato_condivisione_in_attesa(db):
         )
 
     assert errore.value.status_code == 404
+
+def test_accesso_negato_condivisione_revocata(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo,
+        stato="REVOCATA"
+    )
+
+    with pytest.raises(HTTPException) as errore:
+        verifica_accesso_veicolo(
+            db,
+            veicolo.id_veicolo,
+            collaboratore.id_utente
+        )
+
+    assert errore.value.status_code == 404
