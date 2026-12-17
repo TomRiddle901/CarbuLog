@@ -12,7 +12,7 @@ from app.services.categoria_spesa_service import (
     get_categorie,
     verifica_categoria_padre,
     verifica_unicita,
-    crea_categoria
+    crea_categoria as crea_categoria_service
 )
 
 
@@ -31,7 +31,7 @@ def crea_utente(db, nome, email):
     return utente
 
 
-def crea_categoria(
+def inserisci_categoria(
     db,
     nome,
     utente_id=None,
@@ -55,18 +55,18 @@ def test_get_categorie_predefinite_e_personalizzate(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
     altro_utente = crea_utente(db, "Luca", "luca@test.it")
 
-    categoria_predefinita = crea_categoria(
+    categoria_predefinita = inserisci_categoria(
         db,
         "Carburante"
     )
 
-    categoria_propria = crea_categoria(
+    categoria_propria = inserisci_categoria(
         db,
         "Spese personali",
         utente.id_utente
     )
 
-    categoria_altrui = crea_categoria(
+    categoria_altrui = inserisci_categoria(
         db,
         "Spese di Luca",
         altro_utente.id_utente
@@ -87,7 +87,7 @@ def test_get_categorie_predefinite_e_personalizzate(db):
 def test_get_categorie_utente_senza_categorie_personalizzate(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    categoria = crea_categoria(db, "Carburante")
+    categoria = inserisci_categoria(db, "Carburante")
 
     risultato = get_categorie(db, utente.id_utente)
 
@@ -100,7 +100,7 @@ def test_get_categorie_utente_senza_categorie_personalizzate(db):
 def test_categoria_padre_predefinita_accessibile(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    categoria = crea_categoria(db, "Trasporti")
+    categoria = inserisci_categoria(db, "Trasporti")
 
     risultato = verifica_categoria_padre(
         db,
@@ -114,7 +114,7 @@ def test_categoria_padre_predefinita_accessibile(db):
 def test_categoria_padre_personalizzata_propria_accessibile(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    categoria = crea_categoria(
+    categoria = inserisci_categoria(
         db,
         "Spese personali",
         utente.id_utente
@@ -133,7 +133,7 @@ def test_categoria_padre_personalizzata_altrui_negata(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
     altro_utente = crea_utente(db, "Luca", "luca@test.it")
 
-    categoria = crea_categoria(
+    categoria = inserisci_categoria(
         db,
         "Spese personali",
         altro_utente.id_utente
@@ -165,9 +165,9 @@ def test_categoria_padre_inesistente(db):
 def test_non_si_puo_creare_sottocategoria_di_una_sottocategoria(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    categoria_padre = crea_categoria(db, "Trasporti")
+    categoria_padre = inserisci_categoria(db, "Trasporti")
 
-    sottocategoria = crea_categoria(
+    sottocategoria = inserisci_categoria(
         db,
         "Automobile",
         utente.id_utente,
@@ -194,7 +194,7 @@ def test_creazione_categoria_principale_personalizzata(db):
         descrizione="Le mie spese"
     )
 
-    risultato = crea_categoria(
+    risultato = crea_categoria_service(
         db,
         utente.id_utente,
         dati
@@ -212,7 +212,7 @@ def test_creazione_categoria_principale_personalizzata(db):
 def test_creazione_sottocategoria_sotto_categoria_predefinita(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    categoria_padre = crea_categoria(
+    categoria_padre = inserisci_categoria(
         db,
         "Trasporti"
     )
@@ -222,7 +222,7 @@ def test_creazione_sottocategoria_sotto_categoria_predefinita(db):
         categoria_padre_id=categoria_padre.id_categoria
     )
 
-    risultato = crea_categoria(
+    risultato = crea_categoria_service(
         db,
         utente.id_utente,
         dati
@@ -236,7 +236,7 @@ def test_creazione_sottocategoria_sotto_categoria_predefinita(db):
 def test_creazione_sottocategoria_sotto_categoria_personalizzata_propria(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    categoria_padre = crea_categoria(
+    categoria_padre = inserisci_categoria(
         db,
         "Spese personali",
         utente.id_utente
@@ -247,7 +247,7 @@ def test_creazione_sottocategoria_sotto_categoria_personalizzata_propria(db):
         categoria_padre_id=categoria_padre.id_categoria
     )
 
-    risultato = crea_categoria(
+    risultato = crea_categoria_service(
         db,
         utente.id_utente,
         dati
@@ -261,7 +261,7 @@ def test_creazione_sottocategoria_sotto_categoria_altrui_negata(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
     altro_utente = crea_utente(db, "Luca", "luca@test.it")
 
-    categoria_padre = crea_categoria(
+    categoria_padre = inserisci_categoria(
         db,
         "Spese personali",
         altro_utente.id_utente
@@ -273,7 +273,7 @@ def test_creazione_sottocategoria_sotto_categoria_altrui_negata(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_categoria(
+        crea_categoria_service(
             db,
             utente.id_utente,
             dati
@@ -291,7 +291,7 @@ def test_creazione_sottocategoria_con_padre_inesistente(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_categoria(
+        crea_categoria_service(
             db,
             utente.id_utente,
             dati
@@ -305,7 +305,7 @@ def test_creazione_sottocategoria_con_padre_inesistente(db):
 def test_categoria_duplicata_negata(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    crea_categoria(
+    inserisci_categoria(
         db,
         "Carburante",
         utente.id_utente
@@ -316,7 +316,7 @@ def test_categoria_duplicata_negata(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_categoria(
+        crea_categoria_service(
             db,
             utente.id_utente,
             dati
@@ -328,7 +328,7 @@ def test_categoria_duplicata_negata(db):
 def test_categoria_duplicata_con_maiuscole_diverse_negata(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    crea_categoria(
+    inserisci_categoria(
         db,
         "Carburante",
         utente.id_utente
@@ -339,7 +339,7 @@ def test_categoria_duplicata_con_maiuscole_diverse_negata(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_categoria(
+        crea_categoria_service(
             db,
             utente.id_utente,
             dati
@@ -351,12 +351,12 @@ def test_categoria_duplicata_con_maiuscole_diverse_negata(db):
 def test_sottocategoria_duplicata_sotto_stesso_padre_negata(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    categoria_padre = crea_categoria(
+    categoria_padre = inserisci_categoria(
         db,
         "Trasporti"
     )
 
-    crea_categoria(
+    inserisci_categoria(
         db,
         "Parcheggi",
         utente.id_utente,
@@ -369,7 +369,7 @@ def test_sottocategoria_duplicata_sotto_stesso_padre_negata(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_categoria(
+        crea_categoria_service(
             db,
             utente.id_utente,
             dati
@@ -389,13 +389,13 @@ def test_stesso_nome_con_accenti_diversi_consentito(db):
         nome="Caffe"
     )
 
-    categoria_accentata = crea_categoria(
+    categoria_accentata = crea_categoria_service(
         db,
         utente.id_utente,
         dati_accentato
     )
 
-    categoria_non_accentata = crea_categoria(
+    categoria_non_accentata = crea_categoria_service(
         db,
         utente.id_utente,
         dati_non_accentato
@@ -407,7 +407,7 @@ def test_stesso_nome_con_accenti_diversi_consentito(db):
 def test_stesso_nome_con_accenti_e_maiuscole_diverse_duplicato(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    crea_categoria(
+    inserisci_categoria(
         db,
         "Caffè",
         utente.id_utente
@@ -418,7 +418,7 @@ def test_stesso_nome_con_accenti_e_maiuscole_diverse_duplicato(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_categoria(
+        crea_categoria_service(
             db,
             utente.id_utente,
             dati
@@ -439,13 +439,13 @@ def test_stesso_nome_con_utenti_diversi_consentito(db):
         nome="Spese personali"
     )
 
-    categoria_a = crea_categoria(
+    categoria_a = crea_categoria_service(
         db,
         utente_a.id_utente,
         dati_a
     )
 
-    categoria_b = crea_categoria(
+    categoria_b = crea_categoria_service(
         db,
         utente_b.id_utente,
         dati_b
@@ -464,7 +464,7 @@ def test_nome_categoria_con_spazi_iniziali_e_finali(db):
         nome="  Carburante  "
     )
 
-    risultato = crea_categoria(
+    risultato = crea_categoria_service(
         db,
         utente.id_utente,
         dati
@@ -481,7 +481,7 @@ def test_nome_categoria_con_soli_spazi_non_valido(db):
     )
 
     with pytest.raises(HTTPException) as errore:
-        crea_categoria(
+        crea_categoria_service(
             db,
             utente.id_utente,
             dati
@@ -506,7 +506,7 @@ def test_verifica_unicita_non_segnala_nome_disponibile(db):
 def test_verifica_unicita_segnala_nome_esistente(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
-    crea_categoria(
+    inserisci_categoria(
         db,
         "Carburante",
         utente.id_utente
@@ -546,7 +546,7 @@ def test_rollback_creazione_categoria(db, monkeypatch):
     )
 
     with pytest.raises(RuntimeError):
-        crea_categoria(
+        crea_categoria_service(
             db,
             utente.id_utente,
             dati
