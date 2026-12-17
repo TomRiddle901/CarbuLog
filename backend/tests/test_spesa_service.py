@@ -842,3 +842,20 @@ def test_accesso_veicolo_inesistente(db):
         )
 
     assert errore.value.status_code == 404
+
+def test_modifica_spesa_inesistente(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    dati = SpesaUpdate(importo=Decimal("75.00"))
+
+    with pytest.raises(HTTPException) as errore:
+        modifica_spesa(
+            db,
+            veicolo.id_veicolo,
+            spesa_id=9999,
+            utente_id=proprietario.id_utente,
+            dati=dati
+        )
+
+    assert errore.value.status_code == 404
