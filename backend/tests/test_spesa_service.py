@@ -1041,3 +1041,176 @@ def test_collaboratore_non_puo_cambiare_categoria_con_quella_di_un_altro_utente(
 
     spesa_verificata = db.get(Spesa, spesa_id)
     assert spesa_verificata.categoria_id == categoria_originale.id_categoria
+
+def test_collaboratore_modifica_categoria_con_una_propria_categoria(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    collaboratore = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+
+    crea_condivisione(
+        db,
+        collaboratore.id_utente,
+        veicolo.id_veicolo
+    )
+
+    categoria_originale = crea_categoria(db, "Carburante")
+    categoria_propria = crea_categoria(
+        db,
+        "Manutenzione personale",
+        utente_id=collaboratore.id_utente
+    )
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        collaboratore.id_utente,
+        categoria_originale.id_categoria,
+        "50.00"
+    )
+
+    dati = SpesaUpdate(categoria_id=categoria_propria.id_categoria)
+
+    spesa_modificata = modifica_spesa(
+        db,
+        veicolo.id_veicolo,
+        spesa.id_spesa,
+        collaboratore.id_utente,
+        dati
+    )
+
+    assert spesa_modificata.categoria_id == categoria_propria.id_categoria
+
+
+def test_visualizzazione_spese_veicolo_inesistente(db):
+    utente = crea_utente(db, "Mario", "mario@test.it")
+
+    with pytest.raises(HTTPException) as errore:
+        get_spese_veicolo(
+            db,
+            veicolo_id=9999,
+            utente_id=utente.id_utente
+        )
+
+    assert errore.value.status_code == 404
+
+
+def test_rollback_creazione_spesa(db, monkeypatch):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    dati = SpesaCreate(
+        categoria_id=categoria.id_categoria,
+        importo=Decimal("50.00"),
+        data_spesa=date(2026, 12, 17),
+        descrizione="Rifornimento"
+    )
+
+    def crea_e_fallisce(db, spesa):
+        db.add(spesa)
+        db.flush()
+        raise RuntimeError("Errore simulato durante la creazione")
+
+    monkeypatch.setattr(
+        "app.services.spesa_service.spesa_repository.create",
+        crea_e_fallisce
+    )
+
+    with pytest.raises(RuntimeError):
+        crea_spesa(
+            db,
+            veicolo.id_veicolo,
+            proprietario.id_utente,
+            dati
+        )
+
+    spese = db.query(Spesa).filter_by(
+        veicolo_id=veicolo.id_veicolo
+    ).all()
+
+    assert spese == []
+
+
+def test_rollback_modifica_spesa(db, monkeypatch):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria.id_categoria,
+        "50.00"
+    )
+
+    spesa_id = spesa.id_spesa
+
+    def modifica_e_fallisce(db, spesa, dati):
+        for campo, valore in dati.items():
+            setattr(spesa, campo, valore)
+
+        db.flush()
+        raise RuntimeError("Errore simulato durante la modifica")
+
+    monkeypatch.setattr(
+        "app.services.spesa_service.spesa_repository.update",
+        modifica_e_fallisce
+    )
+
+    dati = SpesaUpdate(importo=Decimal("100.00"))
+
+    with pytest.raises(RuntimeError):
+        modifica_spesa(
+            db,
+            veicolo.id_veicolo,
+            spesa_id,
+            proprietario.id_utente,
+            dati
+        )
+
+    db.expire_all()
+    spesa_verificata = db.get(Spesa, spesa_id)
+
+    assert spesa_verificata is not None
+    assert spesa_verificata.importo == Decimal("50.00")
+
+
+def test_rollback_eliminazione_spesa(db, monkeypatch):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria.id_categoria,
+        "50.00"
+    )
+
+    spesa_id = spesa.id_spesa
+
+    def elimina_e_fallisce(db, spesa):
+        db.delete(spesa)
+        db.flush()
+        raise RuntimeError("Errore simulato durante l'eliminazione")
+
+    monkeypatch.setattr(
+        "app.services.spesa_service.spesa_repository.delete",
+        elimina_e_fallisce
+    )
+
+    with pytest.raises(RuntimeError):
+        elimina_spesa(
+            db,
+            veicolo.id_veicolo,
+            proprietario.id_utente,
+            spesa_id
+        )
+
+    db.expire_all()
+    spesa_verificata = db.get(Spesa, spesa_id)
+
+    assert spesa_verificata is not None
