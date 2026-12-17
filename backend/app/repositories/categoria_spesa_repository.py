@@ -23,7 +23,17 @@ def get_by_nome_e_proprietario(db: Session,
         CategoriaSpesa.utente_id == utente_id,
         CategoriaSpesa.categoria_padre_id == categoria_padre_id
     )
-    return db.scalar(statement)
+
+    categorie = db.scalars(statement).all()
+    nome_normalizzato = nome.strip().casefold()
+    return next(
+        (
+            categoria
+            for categoria in categorie
+            if categoria.nome.strip().casefold() == nome_normalizzato
+        ),
+        None
+    )
 
 def create(db: Session, categoria: CategoriaSpesa) -> CategoriaSpesa:
     db.add(categoria)
