@@ -236,10 +236,20 @@ def test_modifica_con_valori_facoltativi_null():
     assert rifornimento.note is None
 
 
-def test_modifica_non_accetta_veicolo_id():
-    with pytest.raises(ValidationError):
-        RifornimentoUpdate(veicolo_id=1)
+def test_modifica_accetta_veicolo_id():
+    dati = RifornimentoUpdate(veicolo_id=2)
 
+    assert dati.veicolo_id == 2
+
+
+def test_modifica_non_accetta_veicolo_id_zero():
+    with pytest.raises(ValidationError):
+        RifornimentoUpdate(veicolo_id=0)
+
+
+def test_modifica_non_accetta_veicolo_id_null():
+    with pytest.raises(ValidationError):
+        RifornimentoUpdate(veicolo_id=None)
 
 # --------------------------------------------------
 # RIFORNIMENTO RESPONSE
