@@ -1,3 +1,5 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -6,6 +8,9 @@ from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 from app.models.alimentazione import Alimentazione
 from app.models.veicolo_alimentazione import VeicoloAlimentazione
+from app.models.rifornimento import Rifornimento
+from app.schemas.rifornimento import RifornimentoCreate
+from app.repositories import rifornimento_repository
 from app.repositories import rifornimento_repository
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
@@ -66,3 +71,12 @@ def get_rifornimenti_veicolo(db: Session, veicolo_id: int, utente_id: int):
     verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
     return rifornimento_repository.get_by_veicolo(db, veicolo_id)
+
+def calcola_prezzo_unitario(importo_totale: Decimal, quantita: Decimal) -> Decimal:
+    if quantita == 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Impossibile calcolare prezzo unitario con quantità 0"
+        )
+
+    return (importo_totale / quantita).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
