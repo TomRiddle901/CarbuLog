@@ -873,3 +873,30 @@ def test_elimina_spesa_inesistente(db):
         )
 
     assert errore.value.status_code == 404
+
+def test_modifica_descrizione_a_none(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria.id_categoria,
+        "50.00"
+    )
+
+    spesa_id = spesa.id_spesa
+
+    dati = SpesaUpdate(descrizione=None)
+
+    spesa_modificata = modifica_spesa(
+        db,
+        veicolo.id_veicolo,
+        spesa_id,
+        proprietario.id_utente,
+        dati
+    )
+
+    assert spesa_modificata.descrizione is None
