@@ -900,3 +900,34 @@ def test_modifica_descrizione_a_none(db):
     )
 
     assert spesa_modificata.descrizione is None
+
+def test_modifica_solo_importo(db):
+    proprietario = crea_utente(db, "Mario", "mario@test.it")
+    veicolo = crea_veicolo(db, proprietario.id_utente)
+    categoria = crea_categoria(db, "Carburante")
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo.id_veicolo,
+        proprietario.id_utente,
+        categoria.id_categoria,
+        "50.00"
+    )
+
+    spesa_id = spesa.id_spesa
+    data_originale = spesa.data_spesa
+    descrizione_originale = spesa.descrizione
+
+    dati = SpesaUpdate(importo=Decimal("75.00"))
+
+    spesa_modificata = modifica_spesa(
+        db,
+        veicolo.id_veicolo,
+        spesa_id,
+        proprietario.id_utente,
+        dati
+    )
+
+    assert spesa_modificata.importo == Decimal("75.00")
+    assert spesa_modificata.data_spesa == data_originale
+    assert spesa_modificata.descrizione == descrizione_originale
