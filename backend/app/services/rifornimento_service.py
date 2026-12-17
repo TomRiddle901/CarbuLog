@@ -37,3 +37,26 @@ def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Ve
 
     return veicolo
 
+def verifica_alimentazione(db: Session, veicolo_id: int, alimentazione_id: int) -> Alimentazione:
+    alimentazione = db.scalar(select(Alimentazione).where(
+        Alimentazione.id_alimentazione == alimentazione_id
+    ))
+
+    if alimentazione is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Alimentazione non trovata"
+        )
+
+    associazione = db.scalar(select(VeicoloAlimentazione).where(
+        VeicoloAlimentazione.veicolo_id == veicolo_id,
+        VeicoloAlimentazione.alimentazione_id == alimentazione_id
+    ))
+
+    if associazione is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Alimentazione non associata al veicolo"
+        )
+
+    return alimentazione
