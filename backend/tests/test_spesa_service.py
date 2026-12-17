@@ -755,3 +755,34 @@ def test_non_si_puo_eliminare_spesa_di_un_altro_veicolo(db):
 
     assert errore.value.status_code == 404
     assert db.get(Spesa, spesa_id) is not None
+
+
+def test_non_si_puo_eliminare_spesa_di_un_altro_veicolo(db):
+    proprietario_a = crea_utente(db, "Mario", "mario@test.it")
+    proprietario_b = crea_utente(db, "Luca", "luca@test.it")
+
+    veicolo_a = crea_veicolo(db, proprietario_a.id_utente)
+    veicolo_b = crea_veicolo(db, proprietario_b.id_utente)
+
+    categoria = crea_categoria(db, "Carburante")
+
+    spesa = inserisci_spesa_id(
+        db,
+        veicolo_b.id_veicolo,
+        proprietario_b.id_utente,
+        categoria.id_categoria,
+        "50.00"
+    )
+
+    spesa_id = spesa.id_spesa
+
+    with pytest.raises(HTTPException) as errore:
+        elimina_spesa(
+            db,
+            veicolo_a.id_veicolo,
+            proprietario_a.id_utente,
+            spesa_id
+        )
+
+    assert errore.value.status_code == 404
+    assert db.get(Spesa, spesa_id) is not None
