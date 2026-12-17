@@ -32,7 +32,7 @@ class CategoriaSpesa(Base):
     )
 
     nome: Mapped[str] = mapped_column(
-        String(200, collation="uca1400_as_ci"),
+        String(200, collation="utf8mb4_uca1400_as_ci"),
         nullable=False
     )
 
