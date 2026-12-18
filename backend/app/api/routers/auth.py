@@ -25,26 +25,26 @@ router = APIRouter(
     response_model=UtenteResponse,
     status_code=201
 )
-def register(dati: UtenteCreate, db: Session = Depends(get_db())):
+def register(dati: UtenteCreate, db: Session = Depends(get_db)):
     return registra_utente(db, dati)
 
 @router.post(
     "/login",
     response_model=TokenResponse
 )
-def login_endpoint(dati: LoginRequest, db: Session = Depends(get_db())):
+def login_endpoint(dati: LoginRequest, db: Session = Depends(get_db)):
     return login(db, str(dati.email), dati.password)
 
 @router.post(
     "/refresh",
     response_model=TokenResponse
 )
-def refresh_endpoint(dati: RefreshRequest, db: Session = Depends(get_db())):
+def refresh_endpoint(dati: RefreshRequest, db: Session = Depends(get_db)):
     return rinnova_token(db, dati.refresh_token)
 
 @router.post(
     "/logout",
     status_code=204
 )
-def logout_endpoint(dati: RefreshRequest, db: Session = Depends(get_db())):
+def logout_endpoint(dati: RefreshRequest, db: Session = Depends(get_db)):
     logout(db, dati.refresh_token)
