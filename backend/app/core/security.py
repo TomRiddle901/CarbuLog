@@ -12,15 +12,15 @@ ALGORITHM = "HS256"
 password_hash = PasswordHash.recommended()
 
 def hash_password(password: str) -> str:
-    # Calcola l'hash Argon2 di una password
+    """Calcola l'hash Argon2 di una password"""
     return password_hash.hash(password)
 
 def verify_password(password: str, hashed_password: str) -> str:
-    # Verifica una password rispetto a un suo hash
+    """Verifica una password rispetto a un suo hash"""
     return password_hash.verify(password, hashed_password)
 
 def create_access_token(user_id: int) -> str:
-    # Genera un JWT di accesso con durata configurata
+    """Genera un JWT di accesso con durata configurata"""
     now = datetime.now(timezone.utc)
 
     payload = {
@@ -33,7 +33,7 @@ def create_access_token(user_id: int) -> str:
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=ALGORITHM)
 
 def verify_access_token(token: str) -> dict | None:
-    # Verifica firma, scadenza e tipologia della JWT
+    """Verifica firma, scadenza e tipologia della JWT"""
     try:
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=ALGORITHM)
 
@@ -49,9 +49,9 @@ def verify_access_token(token: str) -> dict | None:
         return None
 
 def create_refresh_token() -> str:
-    # Genera un refresh token opaco e casuale
+    """Genera un refresh token opaco e casuale"""
     return secrets.token_urlsafe(64)
 
 def hash_refresh_token(token: str) -> str:
-    # Calcola l'hash SHA-256 del refresh token.
+    """Calcola l'hash SHA-256 del refresh token."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
