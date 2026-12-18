@@ -40,7 +40,7 @@ def registra_utente(db: Session, dati: UtenteCreate) -> Utente:
 
     try:
         db.add(nuovo_utente)
-        db.flush()
+        db.commit()
         db.refresh(nuovo_utente)
 
     except IntegrityError:
