@@ -870,6 +870,10 @@ def test_collaboratore_non_trasferisce_senza_accesso_destinazione(db):
         404,
     )
 
+    db.refresh(rifornimento)
+
+    assert rifornimento.veicolo_id == veicolo_origine.id_veicolo
+
 
 def test_trasferimento_con_alimentazione_non_associata_negato(db):
     proprietario, veicolo_origine, benzina = crea_dati_base(db)
