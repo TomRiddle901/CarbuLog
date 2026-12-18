@@ -92,7 +92,7 @@ def get_rifornimenti_veicolo(
 
     return rifornimento_repository.get_by_veicolo(db, veicolo_id)
 
-def veirifica_limite_decimal(valore: Decimal, limite: Decimal, nome_campo: str) -> Decimal:
+def verifica_limite_decimal(valore: Decimal, limite: Decimal, nome_campo: str) -> Decimal:
     if abs(valore) >= limite:
         raise HTTPException(
             status_code=422,
@@ -110,12 +110,9 @@ def calcola_prezzo_unitario(
             detail="Impossibile calcolare il prezzo unitario con quantità zero"
         )
 
-    return (
-        importo_totale / quantita
-    ).quantize(
-        Decimal("0.0001"),
-        rounding=ROUND_HALF_UP
-    )
+    prezzo_unitario = (importo_totale / quantita).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+    return verifica_limite_decimal(prezzo_unitario, Decimal("100000000"), "prezzo unitario")
 
 
 def crea_rifornimento(
