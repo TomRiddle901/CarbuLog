@@ -2,6 +2,7 @@ import pytest
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from fastapi.testclient import TestClient
 
@@ -23,7 +24,11 @@ from app.models.sessione import Sessione
 
 @pytest.fixture
 def db():
-    engine = create_engine("sqlite://")
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, record):
