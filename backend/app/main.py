@@ -3,7 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from api.routers.auth import router as auth_router
+from app.api.routers.auth import router as auth_router
 
 app = FastAPI(
     title = "CarbuLog API",
