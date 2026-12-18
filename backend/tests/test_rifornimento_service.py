@@ -358,6 +358,45 @@ def test_calcola_prezzo_unitario_con_quantita_zero(db):
         422,
     )
 
+def test_calcola_prezzo_unitario_rifiuta_valore_superiore_al_limite(db):
+    verifica_errore_http(
+        lambda: rifornimento_service.calcola_prezzo_unitario(
+            Decimal("1000000000.00"),
+            Decimal("1.000"),
+        ),
+        422,
+    )
+
+
+def test_calcola_prezzo_unitario_accetta_valore_al_limite_inferiore(db):
+    risultato = rifornimento_service.calcola_prezzo_unitario(
+        Decimal("99999999.99"),
+        Decimal("1.000"),
+    )
+
+    assert risultato == Decimal("99999999.9900")
+
+
+def test_verifica_limite_decimal_rifiuta_valore_al_limite(db):
+    verifica_errore_http(
+        lambda: rifornimento_service.verifica_limite_decimal(
+            Decimal("100000000"),
+            Decimal("100000000"),
+            "prezzo unitario",
+        ),
+        422,
+    )
+
+
+def test_verifica_limite_decimal_accetta_valore_inferiore(db):
+    risultato = rifornimento_service.verifica_limite_decimal(
+        Decimal("99999999.9999"),
+        Decimal("100000000"),
+        "prezzo unitario",
+    )
+
+    assert risultato == Decimal("99999999.9999")
+
 
 # --------------------------------------------------
 # CREAZIONE RIFORNIMENTI
