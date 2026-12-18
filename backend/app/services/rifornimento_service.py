@@ -12,7 +12,12 @@ from app.models.rifornimento import Rifornimento
 from app.schemas.rifornimento import RifornimentoCreate, RifornimentoUpdate
 from app.repositories import rifornimento_repository
 
-def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
+
+def verifica_accesso_veicolo(
+    db: Session,
+    veicolo_id: int,
+    utente_id: int
+) -> Veicolo:
     veicolo = db.scalar(
         select(Veicolo).where(Veicolo.id_veicolo == veicolo_id)
     )
@@ -23,16 +28,18 @@ def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Ve
             detail="Veicolo non trovato"
         )
 
-    # Il proprietario ha sempreaccesso al proprio veicolo
+    # Il proprietario ha sempre accesso al proprio veicolo
     if veicolo.proprietario_id == utente_id:
         return veicolo
 
-    # Verifica che lìutente sia un collaboratore attivo
-    condivisione = db.scalar(select(Condivisione).where(
-        Condivisione.veicolo_id == veicolo_id,
-        Condivisione.utente_id == utente_id,
-        Condivisione.stato == "ATTIVA"
-    ))
+    # Verifica che l'utente sia un collaboratore attivo
+    condivisione = db.scalar(
+        select(Condivisione).where(
+            Condivisione.veicolo_id == veicolo_id,
+            Condivisione.utente_id == utente_id,
+            Condivisione.stato == "ATTIVA"
+        )
+    )
 
     if condivisione is None:
         raise HTTPException(
@@ -42,10 +49,17 @@ def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Ve
 
     return veicolo
 
-def verifica_alimentazione(db: Session, veicolo_id: int, alimentazione_id: int) -> Alimentazione:
-    alimentazione = db.scalar(select(Alimentazione).where(
-        Alimentazione.id_alimentazione == alimentazione_id
-    ))
+
+def verifica_alimentazione(
+    db: Session,
+    veicolo_id: int,
+    alimentazione_id: int
+) -> Alimentazione:
+    alimentazione = db.scalar(
+        select(Alimentazione).where(
+            Alimentazione.id_alimentazione == alimentazione_id
+        )
+    )
 
     if alimentazione is None:
         raise HTTPException(
@@ -53,10 +67,12 @@ def verifica_alimentazione(db: Session, veicolo_id: int, alimentazione_id: int) 
             detail="Alimentazione non trovata"
         )
 
-    associazione = db.scalar(select(VeicoloAlimentazione).where(
-        VeicoloAlimentazione.veicolo_id == veicolo_id,
-        VeicoloAlimentazione.alimentazione_id == alimentazione_id
-    ))
+    associazione = db.scalar(
+        select(VeicoloAlimentazione).where(
+            VeicoloAlimentazione.veicolo_id == veicolo_id,
+            VeicoloAlimentazione.alimentazione_id == alimentazione_id
+        )
+    )
 
     if associazione is None:
         raise HTTPException(
@@ -66,35 +82,61 @@ def verifica_alimentazione(db: Session, veicolo_id: int, alimentazione_id: int) 
 
     return alimentazione
 
-def get_rifornimenti_veicolo(db: Session, veicolo_id: int, utente_id: int):
+
+def get_rifornimenti_veicolo(
+    db: Session,
+    veicolo_id: int,
+    utente_id: int
+):
     verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
     return rifornimento_repository.get_by_veicolo(db, veicolo_id)
 
-def calcola_prezzo_unitario(importo_totale: Decimal, quantita: Decimal) -> Decimal:
+
+def calcola_prezzo_unitario(
+    importo_totale: Decimal,
+    quantita: Decimal
+) -> Decimal:
     if quantita == 0:
         raise HTTPException(
             status_code=422,
-            detail="Impossibile calcolare prezzo unitario con quantità 0"
+            detail="Impossibile calcolare il prezzo unitario con quantità zero"
         )
 
-    return (importo_totale / quantita).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    return (
+        importo_totale / quantita
+    ).quantize(
+        Decimal("0.0001"),
+        rounding=ROUND_HALF_UP
+    )
+
 
 def crea_rifornimento(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int,
-        dati: RifornimentoCreate
+    db: Session,
+    veicolo_id: int,
+    utente_id: int,
+    dati: RifornimentoCreate
 ) -> Rifornimento:
-    # Verifica accesso al veicolo
+    # Verifica l'accesso al veicolo
     verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
-    # Verifica esistenza e associazione dell'alimentazione
-    alimentazione = verifica_alimentazione(db, veicolo_id, dati.tipo_alimentazione)
+    # Verifica l'esistenza e l'associazione dell'alimentazione
+    alimentazione = verifica_alimentazione(
+        db,
+        veicolo_id,
+        dati.tipo_alimentazione
+    )
 
     elettrica = alimentazione.unita_predefinita == "kWh"
 
     # Le alimentazioni non elettriche richiedono la quantità
+    if not elettrica and dati.quantita is None:
+        raise HTTPException(
+            status_code=422,
+            detail="La quantità è obbligatoria per questa alimentazione"
+        )
+
+    # Il tipo di ricarica è ammesso solo per alimentazioni elettriche
     if not elettrica and dati.tipo_ricarica is not None:
         raise HTTPException(
             status_code=422,
@@ -105,7 +147,10 @@ def crea_rifornimento(
     prezzo_unitario = dati.prezzo_unitario
 
     if dati.quantita is not None:
-        prezzo_unitario = calcola_prezzo_unitario(dati.importo_totale, dati.quantita)
+        prezzo_unitario = calcola_prezzo_unitario(
+            dati.importo_totale,
+            dati.quantita
+        )
 
     try:
         rifornimento = Rifornimento(
@@ -116,7 +161,7 @@ def crea_rifornimento(
             importo_totale=dati.importo_totale,
             quantita=dati.quantita,
             unita_misura=alimentazione.unita_predefinita,
-            prezzo_unitario=dati.prezzo_unitario,
+            prezzo_unitario=prezzo_unitario,
             chilometraggio=dati.chilometraggio,
             km_ultimo_rifornimento=dati.km_ultimo_rifornimento,
             completamento=dati.completamento,
@@ -134,21 +179,30 @@ def crea_rifornimento(
         db.refresh(rifornimento)
 
         return rifornimento
+
     except Exception:
         db.rollback()
         raise
 
+
 def modifica_rifornimento(
-        db: Session,
-        veicolo_id: int,
-        rifornimento_id: int,
-        utente_id: int,
-        dati: RifornimentoUpdate
+    db: Session,
+    veicolo_id: int,
+    rifornimento_id: int,
+    utente_id: int,
+    dati: RifornimentoUpdate
 ) -> Rifornimento:
     # Verifica l'accesso al veicolo di origine
-    veicolo_origine = verifica_accesso_veicolo(db, veicolo_id, utente_id)
+    veicolo_origine = verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
 
-    rifornimento = rifornimento_repository.get_by_id(db, rifornimento_id)
+    rifornimento = rifornimento_repository.get_by_id(
+        db,
+        rifornimento_id
+    )
 
     if rifornimento is None or rifornimento.veicolo_id != veicolo_id:
         raise HTTPException(
@@ -157,7 +211,10 @@ def modifica_rifornimento(
         )
 
     # Il collaboratore può modificare soltanto i propri rifornimenti
-    if veicolo_origine.proprietario_id != utente_id and rifornimento.created_by != utente_id:
+    if (
+        veicolo_origine.proprietario_id != utente_id
+        and rifornimento.created_by != utente_id
+    ):
         raise HTTPException(
             status_code=403,
             detail="Non puoi modificare questo rifornimento"
@@ -166,28 +223,54 @@ def modifica_rifornimento(
     dati_modifica = dati.model_dump(exclude_unset=True)
 
     # Determina il veicolo di destinazione
-    veicolo_destinazione_id = dati_modifica.get("veicolo_id", veicolo_id)
+    veicolo_destinazione_id = dati_modifica.get(
+        "veicolo_id",
+        veicolo_id
+    )
 
     # Verifica l'accesso al veicolo di destinazione
-    verifica_accesso_veicolo(db, veicolo_destinazione_id, utente_id)
+    verifica_accesso_veicolo(
+        db,
+        veicolo_destinazione_id,
+        utente_id
+    )
 
     # Determina l'alimentazione finale
-    alimentazione_id = dati_modifica.get("tipo_alimentazione", rifornimento.tipo_alimentazione)
+    alimentazione_id = dati_modifica.get(
+        "tipo_alimentazione",
+        rifornimento.tipo_alimentazione
+    )
 
     try:
         # Verifica che l'alimentazione sia associata al veicolo di destinazione
-        alimentazione = verifica_alimentazione(db, veicolo_destinazione_id, alimentazione_id)
+        alimentazione = verifica_alimentazione(
+            db,
+            veicolo_destinazione_id,
+            alimentazione_id
+        )
 
         elettrica = alimentazione.unita_predefinita == "kWh"
 
         # Determina i valori finali dei campi
-        quantita = dati_modifica.get("quantita", rifornimento.quantita)
+        quantita = dati_modifica.get(
+            "quantita",
+            rifornimento.quantita
+        )
 
-        importo_totale = dati_modifica.get("importo_totale", rifornimento.importo_totale)
+        importo_totale = dati_modifica.get(
+            "importo_totale",
+            rifornimento.importo_totale
+        )
 
-        prezzo_unitario = dati_modifica.get("prezzo_unitario", rifornimento.prezzo_unitario)
+        prezzo_unitario = dati_modifica.get(
+            "prezzo_unitario",
+            rifornimento.prezzo_unitario
+        )
 
-        tipo_ricarica = dati_modifica.get("tipo_ricarica", rifornimento.tipo_ricarica)
+        tipo_ricarica = dati_modifica.get(
+            "tipo_ricarica",
+            rifornimento.tipo_ricarica
+        )
 
         # Le alimentazioni non elettriche richiedono la quantità
         if not elettrica and quantita is None:
@@ -196,14 +279,16 @@ def modifica_rifornimento(
                 detail="La quantità è obbligatoria per questa alimentazione"
             )
 
-        # Il tipo di ricarica è ammeso solo per le alimentazioni elettriche
+        # Il tipo di ricarica è ammesso solo per alimentazioni elettriche
         if not elettrica and tipo_ricarica is not None:
             if "tipo_ricarica" in dati_modifica:
                 raise HTTPException(
                     status_code=422,
-                    detail="Il tipo di ricarica è ammesso solo per le alimentazioni elettriche"
+                    detail="Il tipo di ricarica è ammesso solo per alimentazioni elettriche"
                 )
-            # Se il rifornimento diventa non elettrico, eliminiamo il vecchio tipo di ricarica
+
+            # Se il rifornimento diventa non elettrico,
+            # elimina il precedente tipo di ricarica
             tipo_ricarica = None
 
         # Ricalcoli economici
@@ -212,18 +297,36 @@ def modifica_rifornimento(
         ha_prezzo = "prezzo_unitario" in dati_modifica
 
         # Importo totale e quantità prevalgono sul prezzo unitario
-        if ha_importo and ha_quantita and importo_totale is not None and quantita is not None:
-            prezzo_unitario = calcola_prezzo_unitario(importo_totale, quantita)
+        if (
+            ha_importo
+            and ha_quantita
+            and importo_totale is not None
+            and quantita is not None
+        ):
+            prezzo_unitario = calcola_prezzo_unitario(
+                importo_totale,
+                quantita
+            )
 
         # Prezzo unitario e quantità determinano l'importo totale
-        elif ha_importo and ha_quantita and prezzo_unitario is not None and quantita is not None:
+        elif (
+            ha_prezzo
+            and ha_quantita
+            and prezzo_unitario is not None
+            and quantita is not None
+        ):
             if quantita == 0:
                 raise HTTPException(
                     status_code=422,
-                    detail="Impossibile calcolare l'importo totale con quantità zaro"
+                    detail="Impossibile calcolare l'importo totale con quantità zero"
                 )
 
-            importo_totale = (prezzo_unitario * quantita).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            importo_totale = (
+                prezzo_unitario * quantita
+            ).quantize(
+                Decimal("0.01"),
+                rounding=ROUND_HALF_UP
+            )
 
         # Aggiorna i campi derivati
         dati_modifica["veicolo_id"] = veicolo_destinazione_id
@@ -231,41 +334,64 @@ def modifica_rifornimento(
         dati_modifica["unita_misura"] = alimentazione.unita_predefinita
         dati_modifica["tipo_ricarica"] = tipo_ricarica
 
-        if (ha_importo and ha_quantita) or (ha_prezzo and ha_quantita):
+        # Salva i valori ricalcolati
+        if (
+            (ha_importo and ha_quantita)
+            or (ha_prezzo and ha_quantita)
+        ):
             dati_modifica["importo_totale"] = importo_totale
             dati_modifica["prezzo_unitario"] = prezzo_unitario
 
-        rifornimento_repository.update(db, rifornimento, dati_modifica)
+        rifornimento_repository.update(
+            db,
+            rifornimento,
+            dati_modifica
+        )
 
         db.commit()
         db.refresh(rifornimento)
+
         return rifornimento
 
     except Exception:
         db.rollback()
         raise
 
-def elimina_rifornimento(db: Session, veicolo_id: int, rifornimento_id: int, utente_id: int) -> None:
-    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
-    rifornimento = rifornimento_repository.get_by_id(db, rifornimento_id)
+def elimina_rifornimento(
+    db: Session,
+    veicolo_id: int,
+    rifornimento_id: int,
+    utente_id: int
+) -> None:
+    veicolo = verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
+
+    rifornimento = rifornimento_repository.get_by_id(
+        db,
+        rifornimento_id
+    )
 
     if rifornimento is None or rifornimento.veicolo_id != veicolo_id:
         raise HTTPException(
             status_code=404,
-            detail="RIfornimento non trovato"
+            detail="Rifornimento non trovato"
         )
 
     # Soltanto il proprietario può eliminare i rifornimenti
     if veicolo.proprietario_id != utente_id:
         raise HTTPException(
             status_code=403,
-            detail="Non hai i permessi pereliminare questo rifornimento"
+            detail="Non hai i permessi per eliminare questo rifornimento"
         )
 
     try:
         rifornimento_repository.delete(db, rifornimento)
         db.commit()
+
     except Exception:
         db.rollback()
         raise

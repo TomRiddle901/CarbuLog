@@ -1,4 +1,3 @@
-from fastapi import FastAPI
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
