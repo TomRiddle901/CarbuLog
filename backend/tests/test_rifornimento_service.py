@@ -855,6 +855,8 @@ def test_collaboratore_non_trasferisce_senza_accesso_destinazione(db):
         benzina,
     )
 
+    db.commit()
+
     dati = RifornimentoUpdate(
         veicolo_id=veicolo_destinazione.id_veicolo,
     )
