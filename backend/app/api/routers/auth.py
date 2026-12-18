@@ -14,6 +14,8 @@ from app.services.auth_service import (
     rinnova_token,
     logout
 )
+from app.api.dependencies import get_current_user
+from app.models.utente import Utente
 
 router = APIRouter(
     prefix="/api/auth",
@@ -48,3 +50,10 @@ def refresh_endpoint(dati: RefreshRequest, db: Session = Depends(get_db)):
 )
 def logout_endpoint(dati: RefreshRequest, db: Session = Depends(get_db)):
     logout(db, dati.refresh_token)
+
+@router.get(
+    "/me",
+    response_model=UtenteResponse
+)
+def get_me(utente: Utente = Depends(get_current_user)):
+    return utente
