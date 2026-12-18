@@ -35,7 +35,7 @@ def create_access_token(user_id: int) -> str:
 def verify_access_token(token: str) -> dict | None:
     """Verifica firma, scadenza e tipologia della JWT"""
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=ALGORITHM)
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[ALGORITHM])
 
         if payload.get("type") != "access":
             return None
