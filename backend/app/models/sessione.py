@@ -17,7 +17,7 @@ class Sessione(Base):
     __table_args__ = (
         UniqueConstraint(
             "refresh_token_hash",
-            "uq_sessione_refresh_token_hash"
+            name="uq_sessione_refresh_token_hash"
         ),
     )
 
