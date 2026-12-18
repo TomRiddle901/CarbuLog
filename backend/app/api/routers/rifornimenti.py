@@ -22,7 +22,7 @@ router = APIRouter(
 )
 def get_rifornimenti(
         veicolo_id: int,
-        db: Session = Depends(get_db()),
+        db: Session = Depends(get_db),
         utente: Utente = Depends(get_current_user),
 ):
     return rifornimento_service.get_rifornimenti_veicolo(db, veicolo_id, utente.id_utente)
