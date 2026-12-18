@@ -332,6 +332,8 @@ def modifica_rifornimento(
                 rounding=ROUND_HALF_UP
             )
 
+            importo_totale = verifica_limite_decimal(importo_totale, Decimal("10000000000"), "importo totale")
+
         # Aggiorna i campi derivati
         dati_modifica["veicolo_id"] = veicolo_destinazione_id
         dati_modifica["tipo_alimentazione"] = alimentazione_id
