@@ -18,6 +18,7 @@ from app.models.spesa import Spesa
 from app.models.utente import Utente
 from app.models.veicolo import Veicolo
 from app.models.veicolo_alimentazione import VeicoloAlimentazione
+from app.models.sessione import Sessione
 
 # Configurazione di Alembic
 config = context.config
