@@ -255,8 +255,6 @@ def modifica_rifornimento(
 
         elettrica = alimentazione.unita_predefinita == "kWh"
 
-        elettrica = alimentazione.unita_predefinita == "kWh"
-
         # Determina i valori finali dei campi
         quantita = dati_modifica.get(
             "quantita",
