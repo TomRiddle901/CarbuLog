@@ -21,7 +21,7 @@ def get_current_user(
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Credenziali di autenticazione non valide",
-        headers={"WWW-Authenticate": "Beaarer"}
+        headers={"WWW-Authenticate": "Bearer"}
     )
 
     if credentials is None:
