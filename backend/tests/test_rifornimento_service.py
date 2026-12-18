@@ -397,6 +397,26 @@ def test_verifica_limite_decimal_accetta_valore_inferiore(db):
 
     assert risultato == Decimal("99999999.9999")
 
+def test_verifica_limite_importo_totale_rifiuta_valore_al_limite(db):
+    verifica_errore_http(
+        lambda: rifornimento_service.verifica_limite_decimal(
+            Decimal("10000000000"),
+            Decimal("10000000000"),
+            "importo totale",
+        ),
+        422,
+    )
+
+
+def test_verifica_limite_importo_totale_accetta_valore_massimo(db):
+    risultato = rifornimento_service.verifica_limite_decimal(
+        Decimal("9999999999.99"),
+        Decimal("10000000000"),
+        "importo totale",
+    )
+
+    assert risultato == Decimal("9999999999.99")
+
 
 # --------------------------------------------------
 # CREAZIONE RIFORNIMENTI
