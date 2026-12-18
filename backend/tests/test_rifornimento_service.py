@@ -870,9 +870,15 @@ def test_collaboratore_non_trasferisce_senza_accesso_destinazione(db):
         404,
     )
 
-    db.refresh(rifornimento)
+    rifornimento_verificato = (
+        rifornimento_service.rifornimento_repository.get_by_id(
+            db,
+            rifornimento.id_rifornimento,
+        )
+    )
 
-    assert rifornimento.veicolo_id == veicolo_origine.id_veicolo
+    assert rifornimento_verificato is not None
+    assert rifornimento_verificato.veicolo_id == veicolo_origine.id_veicolo
 
 
 def test_trasferimento_con_alimentazione_non_associata_negato(db):
