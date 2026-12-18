@@ -3,12 +3,15 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
+from api.routers.auth import router as auth_router
 
 app = FastAPI(
     title = "CarbuLog API",
     description = "Backend REST API per l'applicazione CarbuLog",
     version = "1.0.0"
 )
+
+app.include_router(auth_router)
 
 @app.get("/health", tags=["Health"])
 async def healt_check():
