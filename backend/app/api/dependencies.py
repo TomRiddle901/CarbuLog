@@ -46,6 +46,6 @@ def get_current_user(
     )
 
     if utente is None:
-        return unauthorized
+        raise unauthorized
 
     return utente
