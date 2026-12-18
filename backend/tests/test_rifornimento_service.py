@@ -1365,6 +1365,8 @@ def test_rollback_modifica_rifornimento(db, monkeypatch):
     )
     rifornimento_id = rifornimento.id_rifornimento
 
+    db.commit()
+
     def errore_update(db, rifornimento, dati):
         for campo, valore in dati.items():
             setattr(rifornimento, campo, valore)
