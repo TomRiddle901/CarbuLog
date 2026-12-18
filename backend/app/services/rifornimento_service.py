@@ -244,3 +244,28 @@ def modifica_rifornimento(
     except Exception:
         db.rollback()
         raise
+
+def elimina_rifornimento(db: Session, veicolo_id: int, rifornimento_id: int, utente_id: int) -> None:
+    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
+
+    rifornimento = rifornimento_repository.get_by_id(db, rifornimento_id)
+
+    if rifornimento is None or rifornimento.veicolo_id != veicolo_id:
+        raise HTTPException(
+            status_code=404,
+            detail="RIfornimento non trovato"
+        )
+
+    # Soltanto il proprietario può eliminare i rifornimenti
+    if veicolo.proprietario_id != utente_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Non hai i permessi pereliminare questo rifornimento"
+        )
+
+    try:
+        rifornimento_repository.delete(db, rifornimento)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
