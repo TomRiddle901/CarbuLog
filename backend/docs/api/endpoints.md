@@ -332,13 +332,15 @@ Lo schema utilizza `ConfigDict(from_attributes=True)`.
 
 Non è previsto uno schema generico `CondivisioneUpdate`: le modifiche allo stato vengono gestite attraverso operazioni applicative specifiche, come accettazione, revoca e ripristino.
 
-### 6.5 Rifornimento
+## 6.5 Rifornimento
 
 File: `app/schemas/rifornimento.py`
 
-Lo schema gestisce sia i rifornimenti tradizionali sia le ricariche elettriche.
+Il sistema gestisce sia i rifornimenti tradizionali sia le ricariche elettriche attraverso un'unica entità.
 
-#### RifornimentoCreate
+Gli schemi Pydantic `RifornimentoCreate`, `RifornimentoUpdate` e `RifornimentoResponse` sono implementati e sottoposti a test. È inoltre implementato il service `app/services/rifornimento_service.py`.
+
+### RifornimentoCreate
 
 Schema utilizzato per la registrazione di un nuovo rifornimento o di una nuova ricarica.
 
@@ -361,13 +363,15 @@ Schema utilizzato per la registrazione di un nuovo rifornimento o di una nuova r
 
 Il campo `completamento` assume come valore predefinito `NON_SPECIFICATO`.
 
-Gli altri campi facoltativi assumono valore `None` se non specificati.
-
 Il campo `importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre fornito.
 
-La quantità e il prezzo unitario possono essere omessi secondo le regole previste per la tipologia di alimentazione.
+La quantità è obbligatoria per le alimentazioni non elettriche, mentre può essere omessa per quelle elettriche. Il prezzo unitario può essere omesso.
 
-#### RifornimentoUpdate
+Il campo `km_ultimo_rifornimento` è facoltativo e permette di specificare il chilometraggio del precedente rifornimento, anche per correggere manualmente il dato.
+
+Gli identificativi dell'utente autore (`created_by`) e del veicolo vengono determinati dal backend in base al contesto della richiesta e non sono campi modificabili attraverso questo schema.
+
+### RifornimentoUpdate
 
 Schema utilizzato per validare i dati di aggiornamento di un rifornimento tramite PATCH.
 
@@ -395,37 +399,78 @@ Schema utilizzato per validare i dati di aggiornamento di un rifornimento tramit
 - I campi omessi mantengono il valore attualmente memorizzato.
 - I campi facoltativi possono essere impostati esplicitamente a NULL.
 - I campi obbligatori non possono essere impostati a NULL.
-- I campi `veicolo_id` e `tipo_alimentazione` sono modificabili.
-- Il campo `unita_misura` non è modificabile direttamente: viene derivato dall'alimentazione.
-- Il campo `created_by` rimane invariato e identifica l'autore originale del rifornimento.
-- I campi `created_at` e `updated_at` non sono modificabili tramite questo schema.
+- `veicolo_id` e `tipo_alimentazione` sono modificabili.
+- `unita_misura` non è modificabile direttamente: viene derivata dall'alimentazione.
+- `created_by` rimane invariato e identifica l'autore originale del rifornimento.
+- `created_at` e `updated_at` non sono modificabili tramite questo schema.
 
-La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`.
+La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`. Per applicare le modifiche il service utilizza `model_dump(exclude_unset=True)`.
 
-**Regole applicative demandate al service:**
+### Regole applicative implementate nel service
 
-Il service dovrà:
+**Accesso e autorizzazioni**
 
-- Verificare l'esistenza del veicolo di destinazione e del tipo di alimentazione.
-- Verificare che il tipo di alimentazione sia associato al veicolo di destinazione.
-- Verificare i permessi dell'utente sul veicolo di origine e su quello di destinazione in caso di trasferimento.
-- Consentire al proprietario di modificare tutti i rifornimenti dei propri veicoli.
-- Consentire al collaboratore di modificare esclusivamente i propri rifornimenti.
-- Consentire al collaboratore di trasferire un proprio rifornimento soltanto se dispone dei permessi necessari su entrambi i veicoli.
-- Richiedere la quantità per le alimentazioni non elettriche.
-- Consentire la quantità facoltativa per le alimentazioni elettriche.
-- Consentire `tipo_ricarica` (`CASA` o `COLONNINA`) esclusivamente per alimentazioni elettriche.
-- Impostare `tipo_ricarica` a NULL per le alimentazioni non elettriche.
-- Derivare `unita_misura` da `Alimentazione.unita_predefinita`.
-- Rivalutare la coerenza dei dati dopo aver applicato tutte le modifiche richieste.
-- Gestire le regole relative al chilometraggio e al rifornimento precedente, senza sovrascrivere una correzione manuale dell'utente senza una ragione applicativa.
-- Aggiornare `updated_at` durante la modifica.
+Il service verifica che l'utente abbia accesso al veicolo attraverso la proprietà oppure una condivisione attiva.
 
-Le modifiche devono essere eseguite in un'unica transazione, in modo da evitare aggiornamenti parziali in caso di errore.
+| Operazione | Proprietario | Collaboratore |
+|---|---|---|
+| Visualizzare i rifornimenti | Tutti quelli del veicolo | Tutti quelli del veicolo |
+| Creare un rifornimento | Sì | Sì |
+| Modificare un rifornimento | Tutti quelli del veicolo | Solo quelli inseriti da lui |
+| Eliminare un rifornimento | Tutti quelli del veicolo | No |
 
-Il collaboratore non può eliminare rifornimenti. La modifica dell'autore originale (`created_by`) non è consentita.
+Durante una modifica, il service verifica anche l'accesso al veicolo di destinazione, se il rifornimento viene trasferito.
 
-#### RifornimentoResponse
+Il collaboratore può trasferire un proprio rifornimento soltanto se dispone dei permessi necessari sul veicolo di origine e su quello di destinazione.
+
+**Controlli sull'alimentazione**
+
+Il service verifica:
+
+- L'esistenza dell'alimentazione selezionata.
+- La sua associazione al veicolo interessato.
+- La presenza della quantità per le alimentazioni non elettriche.
+- La coerenza tra alimentazione e tipo di ricarica.
+
+Un'alimentazione viene considerata elettrica quando la sua `unita_predefinita` è `kWh`.
+
+Per le alimentazioni elettriche, `tipo_ricarica` può assumere i valori `CASA`, `COLONNINA` oppure NULL.
+
+Per le alimentazioni non elettriche, `tipo_ricarica` deve essere NULL. Se un rifornimento viene modificato passando a un'alimentazione non elettrica, il service azzera automaticamente questo campo.
+
+L'unità di misura viene ricavata da `Alimentazione.unita_predefinita`.
+
+**Ricalcoli economici**
+
+Il service applica le seguenti regole:
+
+| Dati modificati | Comportamento |
+|---|---|
+| `importo_totale` e `quantita` | Ricalcolo di `prezzo_unitario` |
+| `prezzo_unitario` e `quantita` | Ricalcolo di `importo_totale` |
+| Tutti e tre i valori | `importo_totale` e `quantita` prevalgono; viene ricalcolato `prezzo_unitario` |
+| Un solo valore | Gli altri valori rimangono invariati |
+
+I calcoli utilizzano `Decimal` e l'arrotondamento `ROUND_HALF_UP`, rispettando le precisioni previste dal database:
+
+- `importo_totale`: due cifre decimali.
+- `prezzo_unitario`: quattro cifre decimali.
+
+Se un ricalcolo non è possibile, ad esempio per una quantità pari a zero quando è necessario effettuare una divisione, il service restituisce un errore HTTP 422.
+
+Il service verifica inoltre che i valori calcolati rispettino i limiti rappresentabili dai rispettivi campi `Numeric(12,2)` e `Numeric(12,4)`.
+
+**Gestione delle transazioni**
+
+Le operazioni di creazione, modifica ed eliminazione vengono eseguite attraverso una transazione. In caso di errore, il service esegue il rollback per evitare che rimangano modifiche parziali nel database.
+
+Il campo `updated_at` viene aggiornato attraverso il comportamento `onupdate` configurato nel modello SQLAlchemy.
+
+**Eliminazione**
+
+L'eliminazione di un rifornimento è consentita esclusivamente al proprietario del veicolo. Il collaboratore non può eliminare rifornimenti, nemmeno quelli inseriti personalmente.
+
+### RifornimentoResponse
 
 Schema utilizzato per restituire i dati di un rifornimento.
 
@@ -453,6 +498,8 @@ Schema utilizzato per restituire i dati di un rifornimento.
 | `updated_at` | datetime | Data e ora dell'ultimo aggiornamento |
 
 Lo schema utilizza `ConfigDict(from_attributes=True)`.
+
+**Stato dell'implementazione:** schemi, repository e service implementati e testati. Gli endpoint REST corrispondenti non sono ancora stati realizzati.
 
 ### 6.6 Categoria di spesa
 
@@ -491,13 +538,29 @@ Lo schema utilizza `ConfigDict(from_attributes=True)`.
 
 #### Regole di gestione delle categorie
 
-- Le categorie predefinite appartengono al sistema e hanno `utente_id = NULL`.
-- Le categorie personalizzate appartengono all'utente che le crea.
-- Un utente può creare una sottocategoria sotto una categoria predefinita.
-- Un utente può creare una sottocategoria sotto una propria categoria personalizzata.
-- Non può creare sottocategorie sotto categorie personalizzate appartenenti ad altri utenti.
-- Il backend deve verificare l'esistenza della categoria padre e la relativa proprietà.
-- L'unicità e la coerenza delle categorie devono essere verificate anche a livello applicativo, considerando che i valori NULL nei vincoli UNIQUE di MariaDB consentono più righe con NULL.
+Le categorie predefinite appartengono al sistema e hanno `utente_id = NULL`. Le categorie personalizzate appartengono all'utente che le crea.
+
+Le regole implementate nel service consentono:
+
+- La creazione di categorie principali personalizzate.
+- La creazione di sottocategorie sotto categorie predefinite.
+- La creazione di sottocategorie sotto categorie personalizzate appartenenti allo stesso utente.
+
+Non è consentito creare sottocategorie sotto categorie personalizzate appartenenti ad altri utenti.
+
+Il service verifica inoltre:
+
+- L'esistenza della categoria padre.
+- La proprietà della categoria padre.
+- Il rispetto della gerarchia massima di due livelli.
+- L'unicità del nome nell'ambito dello stesso utente e della stessa categoria padre.
+- La coerenza dei dati prima del salvataggio.
+
+Il vincolo UNIQUE del database è definito sui campi `utente_id`, `categoria_padre_id` e `nome`. Poiché MariaDB consente più valori NULL all'interno di un vincolo UNIQUE composto, il service esegue anche i controlli applicativi necessari per i casi interessati.
+
+Il confronto dei nomi è configurato per essere case-insensitive e accent-sensitive. Il service gestisce inoltre la rimozione degli spazi esterni dal nome prima del salvataggio.
+
+**Stato dell'implementazione:** schema, repository, service e test implementati. Non è ancora disponibile un endpoint REST per la gestione delle categorie.
 
 ### 6.7 Spesa
 
@@ -536,7 +599,7 @@ Schema utilizzato per validare i dati di aggiornamento di una spesa tramite PATC
 - `categoria_id` deve essere positivo.
 - `importo` deve essere non negativo e rispettare la precisione `Numeric(12,2)`.
 
-La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`. Per applicare le modifiche si utilizza `model_dump(exclude_unset=True)`.
+La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`. Per applicare le modifiche il service utilizza `model_dump(exclude_unset=True)`.
 
 #### SpesaResponse
 
@@ -567,21 +630,24 @@ Il proprietario può modificare ed eliminare qualsiasi spesa associata al propri
 
 Il collaboratore può modificare tutti i campi e cancellare esclusivamente le spese da lui inserite. Non sono previste limitazioni particolari sui campi modificabili, compresa la categoria.
 
-#### Controlli applicativi demandati al service
+#### Controlli applicativi implementati nel service
 
-Il service dovrà:
+Il service verifica:
 
-- Verificare che il veicolo esista e che l'utente abbia accesso.
-- Assegnare automaticamente `veicolo_id` e `utente_id` durante la creazione.
-- Verificare che la categoria selezionata esista.
-- Consentire l'utilizzo delle categorie predefinite e delle categorie personalizzate appartenenti all'utente.
-- Impedire l'utilizzo di categorie personalizzate appartenenti ad altri utenti.
-- Ripetere i controlli sulla categoria quando viene modificata.
-- Applicare le regole di autorizzazione per modifica ed eliminazione.
-- Verificare che il collaboratore modifichi o elimini esclusivamente spese da lui inserite.
-- Consentire al proprietario di gestire tutte le spese del proprio veicolo.
+- Che il veicolo esista e che l'utente abbia accesso.
+- Che `veicolo_id` e `utente_id` siano assegnati dal backend durante la creazione.
+- Che la categoria selezionata esista.
+- Che la categoria sia predefinita oppure personalizzata e appartenente all'utente.
+- Che non venga utilizzata una categoria personalizzata appartenente a un altro utente.
+- Che la categoria sia valida anche quando viene modificata.
+- Che il proprietario possa modificare ed eliminare tutte le spese del proprio veicolo.
+- Che il collaboratore possa modificare ed eliminare esclusivamente le spese inserite personalmente.
 
-## 7. Stato degli schemi e degli endpoint
+Le operazioni di creazione, modifica ed eliminazione vengono gestite attraverso transazioni. In caso di errore il service esegue il rollback.
+
+**Stato dell'implementazione:** schemi, repository, service e test implementati. Non sono ancora disponibili gli endpoint REST corrispondenti.
+
+## 7. Stato degli schemi, repository, service ed endpoint
 
 Gli schemi Pydantic attualmente realizzati sono:
 
@@ -597,24 +663,40 @@ Gli schemi Pydantic attualmente realizzati sono:
 
 Gli schemi sono stati creati e sottoposti a verifiche di validazione.
 
-Non sono ancora stati implementati gli endpoint funzionali corrispondenti.
+Lo stato attuale dei livelli applicativi è il seguente:
+
+| Entità | Schemi | Repository | Service | Endpoint REST |
+|---|---|---|---|---|
+| Utente | Implementati | Da implementare | Da implementare | Da implementare |
+| Veicolo | Implementati | Da implementare | Da implementare | Da implementare |
+| Alimentazione | Implementati | Da implementare | Da implementare | Da implementare |
+| Condivisione | Implementati | Da implementare | Da implementare | Da implementare |
+| Rifornimento | Implementati | Implementato | Implementato e testato | Da implementare |
+| Categoria di spesa | Implementati | Implementato | Implementato e testato | Da implementare |
+| Spesa | Implementati | Implementato | Implementato e testato | Da implementare |
+
+Sono inoltre presenti i due endpoint di controllo descritti nelle sezioni precedenti:
+
+- `GET /health`
+- `GET /health/database`
+
+Non sono ancora stati implementati gli endpoint funzionali per la gestione dei dati.
 
 In particolare, devono ancora essere progettati e realizzati:
 
 - Gli endpoint di registrazione e autenticazione degli utenti.
 - Gli endpoint CRUD per i veicoli.
-- Gli endpoint per la gestione delle alimentazioni.
+- Gli endpoint per la consultazione delle alimentazioni.
 - Gli endpoint per la gestione degli inviti e delle condivisioni.
-- Gli endpoint per la registrazione, la modifica e la consultazione dei rifornimenti.
+- Gli endpoint per la registrazione, la modifica, l'eliminazione e la consultazione dei rifornimenti.
+- Gli endpoint per la gestione delle categorie di spesa.
 - Gli endpoint per la gestione delle spese.
 - Gli endpoint per la gestione delle manutenzioni.
 - Gli endpoint per la gestione dei promemoria.
 - Gli endpoint per la consultazione delle statistiche.
 - Gli endpoint necessari alla sincronizzazione dei dati con l'applicazione Android.
 
-La progettazione di `RifornimentoUpdate` e `SpesaUpdate` è stata completata e i rispettivi schemi sono stati sottoposti a test di validazione. Restano da implementare i service e i relativi endpoint PATCH.
-
-Gli schemi `CategoriaSpesaCreate`, `CategoriaSpesaResponse`, `SpesaCreate` e `SpesaResponse` sono stati implementati. Le regole di proprietà e autorizzazione per le categorie e le spese sono state definite; i relativi controlli applicativi e gli endpoint restano da implementare.
+La progettazione degli schemi e l'implementazione dei relativi service non implicano che le funzionalità siano già accessibili attraverso richieste HTTP. Gli endpoint dovranno integrare i service, le dipendenze per il database e i controlli di autenticazione e autorizzazione.
 
 ## 8. Aggiornamento del documento
 
@@ -624,11 +706,13 @@ La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modifi
 - Metodi HTTP.
 - Parametri di richiesta.
 - Schemi Pydantic.
+- Repository e service.
 - Formati delle risposte.
 - Codici di stato HTTP.
 - Regole di validazione.
 - Regole applicative e autorizzazioni.
+- Comportamenti relativi alle transazioni e alla gestione degli errori.
 
 La documentazione degli endpoint deve rimanere coerente con il codice effettivamente implementato. Gli elementi ancora in fase di progettazione devono essere identificati come tali e non descritti come funzionalità già disponibili.
 
-**Stato del documento:** versione aggiornata – 15 dicembre 2026.
+**Stato del documento:** versione aggiornata – 18 dicembre 2026.
