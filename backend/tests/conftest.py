@@ -1,8 +1,9 @@
-
 import pytest
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
+
+from fastapi.testclient import TestClient
 
 from app.database.base import Base
 
@@ -17,6 +18,8 @@ from app.models.categoria_spesa import CategoriaSpesa
 from app.models.spesa import Spesa
 from app.models.manutenzione import Manutenzione
 from app.models.promemoria import Promemoria
+from app.models.sessione import Sessione
+
 
 @pytest.fixture
 def db():
@@ -51,3 +54,20 @@ def db():
     finally:
         session.close()
         engine.dispose()
+
+
+@pytest.fixture
+def client(db):
+    from app.main import app
+    from app.database.session import get_db
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
