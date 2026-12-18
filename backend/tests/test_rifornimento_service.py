@@ -1322,6 +1322,8 @@ def test_rollback_eliminazione_rifornimento(db, monkeypatch):
     )
     rifornimento_id = rifornimento.id_rifornimento
 
+    db.commit()
+
     def errore_delete(db, rifornimento):
         db.delete(rifornimento)
         db.flush()
