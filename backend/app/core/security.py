@@ -53,5 +53,5 @@ def create_refresh_token() -> str:
     return secrets.token_urlsafe(64)
 
 def hash_refresh_token(token: str) -> str:
-    # Calcola l'hash SHA-256 del refresh token
-    return hashlib.shake_256(token.encode("utf-8")).hexdigest()
+    # Calcola l'hash SHA-256 del refresh token.
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
