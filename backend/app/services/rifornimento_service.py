@@ -232,13 +232,6 @@ def modifica_rifornimento(
         veicolo_id
     )
 
-    # Verifica l'accesso al veicolo di destinazione
-    verifica_accesso_veicolo(
-        db,
-        veicolo_destinazione_id,
-        utente_id
-    )
-
     # Determina l'alimentazione finale
     alimentazione_id = dati_modifica.get(
         "tipo_alimentazione",
@@ -246,12 +239,21 @@ def modifica_rifornimento(
     )
 
     try:
+        # Verifica l'accesso al veicolo di destinazione
+        verifica_accesso_veicolo(
+            db,
+            veicolo_destinazione_id,
+            utente_id
+        )
+
         # Verifica che l'alimentazione sia associata al veicolo di destinazione
         alimentazione = verifica_alimentazione(
             db,
             veicolo_destinazione_id,
             alimentazione_id
         )
+
+        elettrica = alimentazione.unita_predefinita == "kWh"
 
         elettrica = alimentazione.unita_predefinita == "kWh"
 
