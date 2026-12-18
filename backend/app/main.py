@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.api.routers.auth import router as auth_router
+from app.api.routers.rifornimenti import router as rifornimenti_router
 
 app = FastAPI(
     title = "CarbuLog API",
@@ -12,6 +13,7 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
+app.include_router(rifornimenti_router)
 
 @app.get("/health", tags=["Health"])
 async def healt_check():
