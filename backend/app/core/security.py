@@ -15,7 +15,7 @@ def hash_password(password: str) -> str:
     """Calcola l'hash Argon2 di una password"""
     return password_hash.hash(password)
 
-def verify_password(password: str, hashed_password: str) -> str:
+def verify_password(password: str, hashed_password: str) -> bool:
     """Verifica una password rispetto a un suo hash"""
     return password_hash.verify(password, hashed_password)
 
