@@ -92,6 +92,13 @@ def get_rifornimenti_veicolo(
 
     return rifornimento_repository.get_by_veicolo(db, veicolo_id)
 
+def veirifica_limite_decimal(valore: Decimal, limite: Decimal, nome_campo: str) -> Decimal:
+    if abs(valore) >= limite:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Il valore calcolato per {nome_campo} supera il limite consentito"
+        )
+    return valore
 
 def calcola_prezzo_unitario(
     importo_totale: Decimal,
