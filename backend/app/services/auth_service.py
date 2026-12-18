@@ -92,7 +92,7 @@ def login(db: Session, email: str, password: str) -> dict:
         refresh_token
     )
 
-def rinova_token(db: Session, refresh_token: str) -> dict:
+def rinnova_token(db: Session, refresh_token: str) -> dict:
     """Verifica e ruota un refresh token"""
     token_hash = hash_refresh_token(refresh_token)
 
