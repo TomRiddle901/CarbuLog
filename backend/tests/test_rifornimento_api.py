@@ -192,7 +192,7 @@ def test_proprietario_crea_rifornimento(client, db):
 
     assert dati["veicolo_id"] == veicolo.id_veicolo
     assert dati["created_by"] == proprietario.id_utente
-    assert dati["importo_totale"] == 40.00
+    assert Decimal(dati["importo_totale"]) == Decimal("40.00")
     assert dati["chilometraggio"] == 51000
 
 
