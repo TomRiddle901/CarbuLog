@@ -106,9 +106,9 @@ def headers(utente):
 
 
 def crea_dati_base(db):
-    proprietario = crea_utente()
+    proprietario = crea_utente(db)
     veicolo = crea_veicolo(db, proprietario)
-    benzina = crea_alimentazione()
+    benzina = crea_alimentazione(db)
     associa_alimentazione(db, veicolo, benzina)
 
     return proprietario, veicolo, benzina
