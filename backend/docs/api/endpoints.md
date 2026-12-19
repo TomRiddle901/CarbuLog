@@ -1093,6 +1093,71 @@ Lo schema utilizza `ConfigDict(from_attributes=True)` per consentire la conversi
 
 I campi `completamento`, `metodo_pagamento` e `tipo_ricarica` sono dichiarati come stringhe e non utilizzano `Literal` nello schema di risposta. La coerenza dei valori restituiti viene garantita dai vincoli del modello e dalle regole applicative.
 
+#### Regole applicative del service
+
+File: `app/services/rifornimento_service.py`
+
+Il service gestisce le operazioni sui rifornimenti e applica i controlli di accesso, coerenza dei dati e autorizzazione.
+
+**Controllo degli accessi**
+
+- Il proprietario può accedere ai rifornimenti del proprio veicolo.
+- Il collaboratore può accedere ai rifornimenti soltanto quando la condivisione è nello stato `ATTIVA`.
+- Un veicolo inesistente o non accessibile restituisce HTTP 404.
+- Un utente non può modificare i rifornimenti creati da altri collaboratori.
+- Soltanto il proprietario può eliminare i rifornimenti.
+
+**Controllo dell'alimentazione**
+
+L'alimentazione deve esistere ed essere associata al veicolo interessato.
+
+Se l'alimentazione non esiste viene restituito HTTP 404. Se esiste ma non è associata al veicolo viene restituito HTTP 400.
+
+**Regole per le alimentazioni**
+
+- Le alimentazioni non elettriche richiedono obbligatoriamente la quantità.
+- Le alimentazioni elettriche possono essere registrate senza quantità.
+- Il tipo di ricarica è ammesso soltanto per le alimentazioni elettriche.
+- Il tipo di ricarica può essere NULL anche per un'alimentazione elettrica.
+- L'unità di misura viene ricavata dall'alimentazione associata.
+
+**Calcoli economici**
+
+Durante la creazione, se viene specificata la quantità, il prezzo unitario viene calcolato automaticamente a partire dall'importo totale e dalla quantità.
+
+Durante la modifica:
+
+| Campi modificati insieme | Operazione |
+|---|---|
+| `importo_totale` e `quantita` | Ricalcolo del prezzo unitario |
+| `prezzo_unitario` e `quantita` | Ricalcolo dell'importo totale |
+| Solo `importo_totale` | Nessun ricalcolo automatico |
+| Solo `quantita` | Nessun ricalcolo automatico |
+| Solo `prezzo_unitario` | Nessun ricalcolo automatico |
+
+Gli arrotondamenti utilizzano `ROUND_HALF_UP`:
+- Prezzo unitario: 4 cifre decimali.
+- Importo totale: 2 cifre decimali.
+
+La quantità pari a zero non permette di effettuare i calcoli economici.
+
+**Spostamento tra veicoli**
+
+È possibile modificare il `veicolo_id` di un rifornimento.
+
+Il service verifica che:
+- L'utente abbia accesso al veicolo di destinazione.
+- L'alimentazione del rifornimento sia associata al veicolo di destinazione.
+- L'unità di misura venga aggiornata in base alla nuova alimentazione.
+
+**Gestione del tipo di ricarica**
+
+Se un rifornimento passa a un'alimentazione non elettrica, il precedente tipo di ricarica viene eliminato automaticamente, purché non venga inviato esplicitamente un nuovo valore non nullo.
+
+**Gestione delle transazioni**
+
+Le operazioni di creazione, modifica ed eliminazione utilizzano commit e rollback per gestire le transazioni del database.
+
 ### 7.7 Categoria di spesa
 
 File: `app/schemas/categoria_spesa.py`
