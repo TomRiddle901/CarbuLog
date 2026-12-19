@@ -1000,27 +1000,27 @@ Schema utilizzato per la registrazione di un nuovo rifornimento o di una nuova r
 | Campo | Tipo | Obbligatorio | Vincoli |
 |---|---|---|---|
 | `data_ora` | datetime | Sì | Data e ora dell'operazione |
-| `tipo_alimentazione` | int | Sì | Identificativo maggiore di 0 |
+| `tipo_alimentazione` | int | Sì | Valore maggiore di 0 |
 | `importo_totale` | Decimal | Sì | Valore ≥ 0, massimo 12 cifre totali e 2 decimali |
 | `quantita` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali |
 | `prezzo_unitario` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 4 decimali |
 | `chilometraggio` | int | Sì | Valore ≥ 0 |
 | `km_ultimo_rifornimento` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali |
-| `completamento` | Literal | No | `COMPLETO`, `PARZIALE`, `NON_SPECIFICATO` |
-| `metodo_pagamento` | Literal \| None | No | `CONTANTI`, `CARTA`, `APP`, `ALTRO`, `NON_SPECIFICATO` |
+| `completamento` | Literal | No | `COMPLETO`, `PARZIALE`, `NON_SPECIFICATO`; valore predefinito `NON_SPECIFICATO` |
+| `metodo_pagamento` | Literal \| None | No | `CONTANTI`, `CARTA`, `APP`, `ALTRO`, `NON_SPECIFICATO` oppure NULL |
 | `distributore` | str \| None | No | Massimo 150 caratteri |
 | `indirizzo` | str \| None | No | Massimo 255 caratteri |
 | `identificativo_colonnina` | str \| None | No | Massimo 100 caratteri |
-| `tipo_ricarica` | Literal \| None | No | `CASA`, `COLONNINA` |
+| `tipo_ricarica` | Literal \| None | No | `CASA`, `COLONNINA` oppure NULL |
 | `note` | str \| None | No | Testo libero |
 
-Il campo `completamento` assume come valore predefinito `NON_SPECIFICATO`.
+I campi obbligatori devono essere presenti nella richiesta. I campi facoltativi possono essere omessi oppure impostati esplicitamente a NULL.
 
 Il campo `importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre fornito.
 
 La quantità è obbligatoria per le alimentazioni non elettriche, mentre può essere omessa per quelle elettriche. Il prezzo unitario può essere omesso.
 
-Il campo `km_ultimo_rifornimento` è facoltativo e permette di specificare il chilometraggio del precedente rifornimento, anche per correggere manualmente il dato.
+Il campo `km_ultimo_rifornimento` è facoltativo e permette di specificare il chilometraggio del precedente rifornimento.
 
 Gli identificativi dell'utente autore (`created_by`) e del veicolo vengono determinati dal backend in base al contesto della richiesta e non sono campi modificabili attraverso questo schema.
 
@@ -1048,10 +1048,11 @@ Schema utilizzato per validare i dati di aggiornamento di un rifornimento tramit
 
 **Comportamento degli aggiornamenti:**
 
-- Deve essere specificato almeno un campo da modificare.
+- Deve essere specificato almeno un campo nella richiesta.
 - I campi omessi mantengono il valore attualmente memorizzato.
 - I campi facoltativi possono essere impostati esplicitamente a NULL.
-- I campi obbligatori non possono essere impostati a NULL.
+- I campi `veicolo_id`, `data_ora`, `tipo_alimentazione`, `importo_totale`, `chilometraggio` e `completamento` non possono essere impostati a NULL.
+- I valori numerici devono rispettare i vincoli di validazione indicati nella tabella.
 - `veicolo_id` e `tipo_alimentazione` sono modificabili.
 - `unita_misura` non è modificabile direttamente: viene derivata dall'alimentazione.
 - `created_by` rimane invariato e identifica l'autore originale del rifornimento.
@@ -1059,69 +1060,7 @@ Schema utilizzato per validare i dati di aggiornamento di un rifornimento tramit
 
 La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`. Per applicare le modifiche il service utilizza `model_dump(exclude_unset=True)`.
 
-#### Regole applicative implementate nel service
-
-**Accesso e autorizzazioni**
-
-Il service verifica che l'utente abbia accesso al veicolo attraverso la proprietà oppure una condivisione attiva.
-
-| Operazione | Proprietario | Collaboratore |
-|---|---|---|
-| Visualizzare i rifornimenti | Tutti quelli del veicolo | Tutti quelli del veicolo |
-| Creare un rifornimento | Sì | Sì |
-| Modificare un rifornimento | Tutti quelli del veicolo | Solo quelli inseriti da lui |
-| Eliminare un rifornimento | Tutti quelli del veicolo | No |
-
-Durante una modifica, il service verifica anche l'accesso al veicolo di destinazione, se il rifornimento viene trasferito.
-
-Il collaboratore può trasferire un proprio rifornimento soltanto se dispone dei permessi necessari sul veicolo di origine e su quello di destinazione.
-
-**Controlli sull'alimentazione**
-
-Il service verifica:
-
-- L'esistenza dell'alimentazione selezionata.
-- La sua associazione al veicolo interessato.
-- La presenza della quantità per le alimentazioni non elettriche.
-- La coerenza tra alimentazione e tipo di ricarica.
-
-Un'alimentazione viene considerata elettrica quando la sua `unita_predefinita` è `kWh`.
-
-Per le alimentazioni elettriche, `tipo_ricarica` può assumere i valori `CASA`, `COLONNINA` oppure NULL.
-
-Per le alimentazioni non elettriche, `tipo_ricarica` deve essere NULL. Se un rifornimento viene modificato passando a un'alimentazione non elettrica, il service azzera automaticamente questo campo.
-
-L'unità di misura viene ricavata da `Alimentazione.unita_predefinita`.
-
-**Ricalcoli economici**
-
-Il service applica le seguenti regole:
-
-| Dati modificati | Comportamento |
-|---|---|
-| `importo_totale` e `quantita` | Ricalcolo di `prezzo_unitario` |
-| `prezzo_unitario` e `quantita` | Ricalcolo di `importo_totale` |
-| Tutti e tre i valori | `importo_totale` e `quantita` prevalgono; viene ricalcolato `prezzo_unitario` |
-| Un solo valore | Gli altri valori rimangono invariati |
-
-I calcoli utilizzano `Decimal` e l'arrotondamento `ROUND_HALF_UP`, rispettando le precisioni previste dal database:
-
-- `importo_totale`: due cifre decimali.
-- `prezzo_unitario`: quattro cifre decimali.
-
-Se un ricalcolo non è possibile, ad esempio per una quantità pari a zero quando è necessario effettuare una divisione, il service restituisce un errore HTTP 422.
-
-Il service verifica inoltre che i valori calcolati rispettino i limiti rappresentabili dai rispettivi campi `Numeric(12,2)` e `Numeric(12,4)`.
-
-**Gestione delle transazioni**
-
-Le operazioni di creazione, modifica ed eliminazione vengono eseguite attraverso una transazione. In caso di errore, il service esegue il rollback per evitare che rimangano modifiche parziali nel database.
-
-Il campo `updated_at` viene aggiornato attraverso il comportamento `onupdate` configurato nel modello SQLAlchemy.
-
-**Eliminazione**
-
-L'eliminazione di un rifornimento è consentita esclusivamente al proprietario del veicolo. Il collaboratore non può eliminare rifornimenti, nemmeno quelli inseriti personalmente.
+Il validator `validate_update` verifica che almeno un campo sia stato specificato e impedisce che i sei campi obbligatori vengano impostati esplicitamente a NULL.
 
 #### RifornimentoResponse
 
@@ -1150,7 +1089,9 @@ Schema utilizzato per restituire i dati di un rifornimento.
 | `created_at` | datetime | Data e ora di creazione del record |
 | `updated_at` | datetime | Data e ora dell'ultimo aggiornamento |
 
-Lo schema utilizza `ConfigDict(from_attributes=True)`.
+Lo schema utilizza `ConfigDict(from_attributes=True)` per consentire la conversione diretta dagli oggetti ORM SQLAlchemy.
+
+I campi `completamento`, `metodo_pagamento` e `tipo_ricarica` sono dichiarati come stringhe e non utilizzano `Literal` nello schema di risposta. La coerenza dei valori restituiti viene garantita dai vincoli del modello e dalle regole applicative.
 
 ### 7.7 Categoria di spesa
 
