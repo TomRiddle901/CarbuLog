@@ -8,7 +8,7 @@ from app.schemas.veicolo import VeicoloResponse, VeicoloUpdate, VeicoloCreate
 from app.services import veicolo_service
 
 router = APIRouter(
-    prefix="/api/veicoli/",
+    prefix="/api/veicoli",
     tags=["Veicoli"]
 )
 
