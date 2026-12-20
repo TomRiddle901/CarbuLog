@@ -93,8 +93,13 @@ def costruisci_veicolo_response(db: Session, veicolo: Veicolo) -> VeicoloRespons
         ]
     )
 
-def get_veicoli(db: Session, utente_id: int) -> list[Veicolo]:
-    return veicolo_repository.get_accessibili(db, utente_id)
+def get_veicoli(db: Session, utente_id: int) -> list[VeicoloResponse]:
+    veicoli = veicolo_repository.get_accessibili(db, utente_id)
+
+    return [
+        costruisci_veicolo_response(db, veicolo)
+        for veicolo in veicoli
+    ]
 
 def get_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
     return verifica_accesso_veicolo(db, veicolo_id, utente_id)
