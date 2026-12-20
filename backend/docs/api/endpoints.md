@@ -491,248 +491,139 @@ Codice HTTP: `200 OK`
 
 La risposta non contiene la password né il relativo hash.
 
-### 4.8 Rifornimenti – Consultazione dei rifornimenti di un veicolo
+### 4.8 GET – Elenco rifornimenti
 
-**Metodo:** GET
+**Endpoint**
 
-**Percorso:** `/api/veicoli/{veicolo_id}/rifornimenti`
+`GET /api/veicoli/{veicolo_id}/rifornimenti`
 
-**Autenticazione:** Richiesta.
+**Autenticazione:** obbligatoria.
 
-**Descrizione:**
+**Descrizione**
 
-Restituisce l'elenco dei rifornimenti e delle ricariche associati a un veicolo.
+Restituisce tutti i rifornimenti associati al veicolo, ordinati per data e ora decrescente.
 
-L'utente deve essere il proprietario del veicolo oppure un collaboratore con condivisione attiva.
+L'accesso è consentito:
+- Al proprietario del veicolo.
+- A un collaboratore con condivisione attiva.
 
-**Parametri del percorso:**
+**Risposta:** `200 OK`
 
-| Parametro | Tipo | Obbligatorio | Descrizione |
-|---|---|---|---|
-| `veicolo_id` | int | Sì | Identificativo del veicolo |
+Restituisce un array di oggetti `RifornimentoResponse`.
 
-**Richiesta:**
+**Errori**
 
-```http
-GET /api/veicoli/1/rifornimenti HTTP/1.1
-Host: 127.0.0.1:8000
-Authorization: Bearer <access_token>
-```
+- `401 Unauthorized`: autenticazione mancante o non valida.
+- `404 Not Found`: veicolo inesistente oppure utente senza accesso al veicolo.
 
-**Risposta positiva:**
+---
 
-Codice HTTP: `200 OK`
+### 4.9 POST – Creazione rifornimento
 
-La risposta è un array di oggetti secondo lo schema `RifornimentoResponse`.
+**Endpoint**
 
-```json
-[
-    {
-        "id_rifornimento": 1,
-        "veicolo_id": 1,
-        "created_by": 1,
-        "data_ora": "2026-12-19T09:30:00",
-        "tipo_alimentazione": 1,
-        "importo_totale": "40.00",
-        "quantita": "25.000",
-        "unita_misura": "L",
-        "prezzo_unitario": "1.6000",
-        "chilometraggio": 125000,
-        "km_ultimo_rifornimento": null,
-        "completamento": "COMPLETO",
-        "metodo_pagamento": "CARTA",
-        "distributore": "Distributore esempio",
-        "indirizzo": null,
-        "identificativo_colonnina": null,
-        "tipo_ricarica": null,
-        "note": null,
-        "created_at": "2026-12-19T09:35:00",
-        "updated_at": "2026-12-19T09:35:00"
-    }
-]
-```
+`POST /api/veicoli/{veicolo_id}/rifornimenti`
 
-L'esempio rappresenta la struttura della risposta. I valori effettivi dipendono dai dati presenti nel database.
+**Autenticazione:** obbligatoria.
 
-**Possibili errori:**
+**Descrizione**
 
-| Codice | Significato | Condizione |
-|---|---|---|
-| `401 Unauthorized` | Autenticazione non valida | Token mancante, non valido o scaduto |
-| `404 Not Found` | Risorsa non trovata o accesso non disponibile | Veicolo inesistente oppure utente senza accesso |
-| `422 Unprocessable Entity` | Parametri non validi | Identificativo del veicolo non valido |
+Crea un nuovo rifornimento associato al veicolo.
 
-### 4.9 Rifornimenti – Creazione di un rifornimento
+Il backend:
+- Verifica l'accesso dell'utente al veicolo.
+- Verifica l'esistenza dell'alimentazione.
+- Verifica che l'alimentazione sia associata al veicolo.
+- Verifica la coerenza tra alimentazione e quantità.
+- Verifica che il tipo di ricarica sia utilizzato soltanto per alimentazioni elettriche.
+- Calcola il prezzo unitario quando è presente la quantità.
+- Determina automaticamente l'autore del rifornimento.
+- Determina automaticamente l'unità di misura in base all'alimentazione.
 
-**Metodo:** POST
+**Risposta:** `201 Created`
 
-**Percorso:** `/api/veicoli/{veicolo_id}/rifornimenti`
+Restituisce l'oggetto `RifornimentoResponse` appena creato.
 
-**Autenticazione:** Richiesta.
+**Errori**
 
-**Descrizione:**
+- `401 Unauthorized`: autenticazione mancante o non valida.
+- `404 Not Found`: veicolo inesistente, utente senza accesso oppure alimentazione inesistente.
+- `400 Bad Request`: alimentazione esistente ma non associata al veicolo.
+- `422 Unprocessable Entity`: dati non validi, quantità obbligatoria mancante, tipo di ricarica non ammesso, quantità zero durante il calcolo del prezzo unitario oppure superamento dei limiti numerici.
 
-Permette di registrare un nuovo rifornimento o una nuova ricarica elettrica.
+---
 
-Il backend verifica l'accesso al veicolo, l'associazione dell'alimentazione e la coerenza dei dati ricevuti.
+### 4.10 PATCH – Modifica rifornimento
 
-L'autore e il veicolo vengono determinati dal contesto della richiesta e non possono essere scelti liberamente dal client.
+**Endpoint**
 
-**Parametri del percorso:**
+`PATCH /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 
-| Parametro | Tipo | Obbligatorio | Descrizione |
-|---|---|---|---|
-| `veicolo_id` | int | Sì | Identificativo del veicolo |
+**Autenticazione:** obbligatoria.
 
-**Richiesta:**
+**Descrizione**
 
-```http
-POST /api/veicoli/1/rifornimenti HTTP/1.1
-Host: 127.0.0.1:8000
-Authorization: Bearer <access_token>
-Content-Type: application/json
-```
+Modifica parzialmente un rifornimento esistente.
 
-```json
-{
-    "data_ora": "2026-12-19T09:30:00",
-    "tipo_alimentazione": 1,
-    "importo_totale": 40.00,
-    "quantita": 25.000,
-    "prezzo_unitario": 1.6000,
-    "chilometraggio": 125000,
-    "km_ultimo_rifornimento": null,
-    "completamento": "COMPLETO",
-    "metodo_pagamento": "CARTA",
-    "distributore": "Distributore esempio",
-    "indirizzo": null,
-    "identificativo_colonnina": null,
-    "tipo_ricarica": null,
-    "note": null
-}
-```
+I campi non specificati nella richiesta mantengono il valore precedente.
 
-**Schema utilizzato:** `RifornimentoCreate`.
+Il backend:
+- Verifica l'accesso al veicolo di origine.
+- Verifica che il rifornimento appartenga al veicolo indicato.
+- Verifica i permessi dell'utente.
+- Verifica l'accesso al veicolo di destinazione, se il rifornimento viene trasferito.
+- Verifica l'associazione dell'alimentazione al veicolo di destinazione.
+- Verifica la coerenza tra alimentazione, quantità e tipo di ricarica.
+- Aggiorna automaticamente i campi derivati.
+- Ricalcola importo totale e prezzo unitario quando necessario.
 
-**Risposta positiva:**
+Il trasferimento di un rifornimento a un altro veicolo è consentito tramite il campo `veicolo_id`, purché l'utente abbia accesso sia al veicolo di origine sia a quello di destinazione.
 
-Codice HTTP: `201 Created`
+**Permessi**
 
-La risposta contiene il rifornimento creato secondo lo schema `RifornimentoResponse`.
+- Proprietario: può modificare tutti i rifornimenti del veicolo.
+- Collaboratore: può modificare esclusivamente i propri rifornimenti.
 
-**Possibili errori:**
+**Risposta:** `200 OK`
 
-| Codice | Significato | Condizione |
-|---|---|---|
-| `401 Unauthorized` | Autenticazione non valida | Token mancante, non valido o scaduto |
-| `404 Not Found` | Risorsa non trovata o accesso non disponibile | Veicolo inesistente, accesso non disponibile o alimentazione non associata |
-| `422 Unprocessable Entity` | Dati non validi | Errore di validazione o violazione delle regole applicative |
+Restituisce l'oggetto `RifornimentoResponse` aggiornato.
 
-### 4.10 Rifornimenti – Modifica di un rifornimento
+**Errori**
 
-**Metodo:** PATCH
+- `401 Unauthorized`: autenticazione mancante o non valida.
+- `403 Forbidden`: collaboratore che tenta di modificare un rifornimento non proprio.
+- `404 Not Found`: veicolo inesistente, utente senza accesso, rifornimento inesistente oppure alimentazione inesistente.
+- `400 Bad Request`: alimentazione non associata al veicolo di destinazione.
+- `422 Unprocessable Entity`: dati non validi, quantità mancante, tipo di ricarica non ammesso, quantità zero durante un calcolo economico oppure superamento dei limiti numerici.
 
-**Percorso:** `/api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
+---
 
-**Autenticazione:** Richiesta.
+### 4.11 DELETE – Eliminazione rifornimento
 
-**Descrizione:**
+**Endpoint**
 
-Permette di modificare un rifornimento esistente.
+`DELETE /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 
-L'aggiornamento utilizza il metodo PATCH: il client invia esclusivamente i campi che desidera modificare.
+**Autenticazione:** obbligatoria.
 
-I campi omessi mantengono il valore attualmente memorizzato.
+**Descrizione**
 
-Il service verifica che il rifornimento appartenga al veicolo indicato e che l'utente disponga dei permessi necessari.
+Elimina definitivamente un rifornimento dal database.
 
-È possibile trasferire un rifornimento su un altro veicolo modificando il campo `veicolo_id`, purché l'utente abbia accesso sia al veicolo di origine sia a quello di destinazione.
+**Permessi**
 
-**Parametri del percorso:**
+- Proprietario: può eliminare qualsiasi rifornimento del veicolo.
+- Collaboratore: non può eliminare rifornimenti.
 
-| Parametro | Tipo | Obbligatorio | Descrizione |
-|---|---|---|---|
-| `veicolo_id` | int | Sì | Identificativo del veicolo di origine |
-| `rifornimento_id` | int | Sì | Identificativo del rifornimento |
+**Risposta:** `204 No Content`
 
-**Richiesta:**
+L'operazione termina senza restituire un corpo nella risposta.
 
-```http
-PATCH /api/veicoli/1/rifornimenti/1 HTTP/1.1
-Host: 127.0.0.1:8000
-Authorization: Bearer <access_token>
-Content-Type: application/json
-```
+**Errori**
 
-```json
-{
-    "importo_totale": 45.00,
-    "quantita": 28.000
-}
-```
-
-**Schema utilizzato:** `RifornimentoUpdate`.
-
-**Risposta positiva:**
-
-Codice HTTP: `200 OK`
-
-La risposta contiene il rifornimento aggiornato secondo lo schema `RifornimentoResponse`.
-
-**Possibili errori:**
-
-| Codice | Significato | Condizione |
-|---|---|---|
-| `401 Unauthorized` | Autenticazione non valida | Token mancante, non valido o scaduto |
-| `403 Forbidden` | Operazione non consentita | Il collaboratore tenta di modificare un rifornimento inserito da un altro utente |
-| `404 Not Found` | Risorsa non trovata o accesso non disponibile | Veicolo, rifornimento o veicolo di destinazione non disponibile |
-| `422 Unprocessable Entity` | Dati non validi | Errore di validazione o violazione delle regole applicative |
-
-### 4.11 Rifornimenti – Eliminazione di un rifornimento
-
-**Metodo:** DELETE
-
-**Percorso:** `/api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
-
-**Autenticazione:** Richiesta.
-
-**Descrizione:**
-
-Permette di eliminare un rifornimento associato a un veicolo.
-
-L'eliminazione è consentita esclusivamente al proprietario del veicolo.
-
-Il collaboratore non può eliminare rifornimenti, nemmeno quelli inseriti personalmente.
-
-**Parametri del percorso:**
-
-| Parametro | Tipo | Obbligatorio | Descrizione |
-|---|---|---|---|
-| `veicolo_id` | int | Sì | Identificativo del veicolo |
-| `rifornimento_id` | int | Sì | Identificativo del rifornimento |
-
-**Richiesta:**
-
-```http
-DELETE /api/veicoli/1/rifornimenti/1 HTTP/1.1
-Host: 127.0.0.1:8000
-Authorization: Bearer <access_token>
-```
-
-**Risposta positiva:**
-
-Codice HTTP: `204 No Content`
-
-La risposta non contiene un corpo JSON.
-
-**Possibili errori:**
-
-| Codice | Significato | Condizione |
-|---|---|---|
-| `401 Unauthorized` | Autenticazione non valida | Token mancante, non valido o scaduto |
-| `403 Forbidden` | Operazione non consentita | L'utente è un collaboratore e non il proprietario |
-| `404 Not Found` | Risorsa non trovata o accesso non disponibile | Veicolo o rifornimento inesistente oppure non disponibile |
-| `422 Unprocessable Entity` | Parametri non validi | Identificativi non validi |
+- `401 Unauthorized`: autenticazione mancante o non valida.
+- `403 Forbidden`: collaboratore che tenta di eliminare un rifornimento.
+- `404 Not Found`: veicolo inesistente, utente senza accesso oppure rifornimento inesistente.
 
 ## 5. Codici di stato HTTP
 
