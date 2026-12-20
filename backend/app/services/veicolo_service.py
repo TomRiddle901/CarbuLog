@@ -102,9 +102,11 @@ def get_veicoli(db: Session, utente_id: int) -> list[VeicoloResponse]:
     ]
 
 def get_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
-    return verifica_accesso_veicolo(db, veicolo_id, utente_id)
+    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
-def crea_veicolo(db: Session, utente_id: int, dati: VeicoloCreate) -> Veicolo:
+    return costruisci_veicolo_response(db, veicolo)
+
+def crea_veicolo(db: Session, utente_id: int, dati: VeicoloCreate) -> VeicoloResponse:
     dati_creazione = dati.model_dump(exclude={"alimentazioni"})
 
     alimentazione_ids = dati.alimentazioni
@@ -129,9 +131,9 @@ def crea_veicolo(db: Session, utente_id: int, dati: VeicoloCreate) -> Veicolo:
         db.rollback()
         raise
 
-    return nuovo_veicolo
+    return costruisci_veicolo_response(db, nuovo_veicolo)
 
-def modifica_veicolo(db: Session, veicolo_id: int, utente_id: int, dati: VeicoloUpdate) -> Veicolo:
+def modifica_veicolo(db: Session, veicolo_id: int, utente_id: int, dati: VeicoloUpdate) -> VeicoloResponse:
     veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
     verifica_proprietario(veicolo, utente_id)
@@ -158,7 +160,7 @@ def modifica_veicolo(db: Session, veicolo_id: int, utente_id: int, dati: Veicolo
         db.rollback()
         raise
 
-    return veicolo
+    return costruisci_veicolo_response(db, veicolo)
 
 def elimina_veicolo(db: Session, veicolo_id: int, utente_id: int) -> None:
     veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
