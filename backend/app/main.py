@@ -7,7 +7,7 @@ from app.api.routers.auth import router as auth_router
 from app.api.routers.rifornimenti import router as rifornimenti_router
 from app.api.routers.spese import router as spese_router
 from app.api.routers.categorie_spesa import router as categoria_spesa_router
-from app.api.routers.veicolo import router as veicoli_router
+from app.api.routers.veicoli import router as veicoli_router
 
 app = FastAPI(
     title = "CarbuLog API",
