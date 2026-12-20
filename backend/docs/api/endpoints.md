@@ -43,7 +43,7 @@ Il sistema utilizza due tipologie di token:
 
 ### 3.1 Access token
 
-L'access token viene generato dopo una registrazione con accesso automatico oppure dopo un login.
+L'access token viene generato dopo un login oppure dopo il rinnovo della sessione tramite refresh token.
 
 Caratteristiche:
 
@@ -67,7 +67,7 @@ Il token viene firmato utilizzando il segreto configurato sul backend. Il segret
 
 ### 3.2 Refresh token
 
-Il refresh token viene generato dal backend e restituito al client insieme all'access token.
+Il refresh token viene generato dal backend durante il login e restituito al client insieme all'access token. Viene generato nuovamente anche durante ogni operazione di rinnovo della sessione.
 
 Caratteristiche:
 
@@ -141,6 +141,8 @@ Gli endpoint attualmente implementati sono suddivisi nelle seguenti categorie:
 - Health: verifica dello stato dell'API e della connessione al database.
 - Authentication: registrazione, login, rinnovo dei token, logout e profilo utente.
 - Rifornimenti: consultazione, creazione, modifica ed eliminazione dei rifornimenti e delle ricariche.
+- Categorie di spesa: consultazione e creazione delle categorie personali.
+- Spese: consultazione, creazione, modifica ed eliminazione delle spese associate ai veicoli.
 
 ### 4.1 Health – Verifica dello stato dell'API
 
@@ -637,7 +639,7 @@ Gli endpoint attualmente implementati possono utilizzare i seguenti codici HTTP:
 | `401 Unauthorized` | Autenticazione non valida | Token assente, non valido o scaduto; credenziali errate |
 | `403 Forbidden` | Operazione non consentita | Utente autenticato senza permessi sufficienti |
 | `404 Not Found` | Risorsa non trovata | Risorsa inesistente o accesso non disponibile secondo il service |
-| `409 Conflict` | Conflitto | Indirizzo email già registrato |
+| `409 Conflict` | Conflitto | Indirizzo email già registrato oppure nome di categoria già utilizzato nello stesso ambito |
 | `422 Unprocessable Entity` | Richiesta non valida | Errore di validazione dei dati o delle regole applicative |
 | `503 Service Unavailable` | Servizio non disponibile | Errore durante la verifica della connessione al database |
 
@@ -1120,6 +1122,7 @@ Router: `app/api/routers/categorie_spesa.py`
 | POST | `/api/categorie-spesa` | Crea una nuova categoria o sottocategoria personale | `201 Created` |
 
 **Autorizzazione:**
+
 - Entrambi gli endpoint richiedono autenticazione tramite Bearer Token.
 - Le categorie predefinite sono consultabili da tutti gli utenti autenticati.
 - Ogni utente visualizza le proprie categorie personali, non quelle degli altri utenti.
