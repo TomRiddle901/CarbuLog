@@ -58,13 +58,18 @@ def modifica_spesa(
     return spesa_service.modifica_spesa(db, veicolo_id, spesa_id, utente.id_utente, dati,)
 
 @router.delete(
-    "",
+    "/{spesa_id}",
     status_code=status.HTTP_204_NO_CONTENT
 )
 def elimina_spesa(
-        veicolo_id: int,
-        spesa_id: int,
-        db: Session = Depends(get_db),
-        utente: Utente = Depends(get_current_user)
+    veicolo_id: int,
+    spesa_id: int,
+    db: Session = Depends(get_db),
+    utente: Utente = Depends(get_current_user)
 ):
-    spesa_service.elimina_spesa(db, veicolo_id, utente.id_utente, spesa_id)
+    spesa_service.elimina_spesa(
+        db,
+        veicolo_id,
+        utente.id_utente,
+        spesa_id,
+    )
