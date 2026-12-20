@@ -1,16 +1,20 @@
 # Documentazione API REST – CarbuLog
 
+**Percorso:** `backend/docs/api/endpoints.md`  
+**Versione API:** 1.0.0  
+**Stato:** backend in sviluppo; autenticazione, veicoli, rifornimenti, categorie di spesa e spese implementati e sottoposti a test.
+
+---
+
 ## 1. Introduzione
 
 Il backend di CarbuLog espone un'API REST realizzata con FastAPI.
 
-L'API consente ai client, tra cui l'applicazione Android, di comunicare con il server attraverso richieste HTTP.
+L'API permette ai client, tra cui l'applicazione Android, di comunicare con il server attraverso richieste HTTP. Le risposte utilizzano il formato JSON, salvo gli endpoint che non restituiscono un corpo.
 
-Gli endpoint restituiscono risposte in formato JSON, salvo quelli che non prevedono un corpo nella risposta.
+La validazione delle richieste e delle risposte viene gestita attraverso schemi Pydantic. Le regole applicative e i controlli di autorizzazione sono implementati nei service e nelle dipendenze del backend.
 
-La validazione dei dati in ingresso e in uscita viene gestita attraverso schemi Pydantic. Le regole applicative e i controlli di autorizzazione vengono invece implementati nel livello service e nelle dipendenze del backend.
-
-L'autenticazione degli utenti utilizza access token JWT e refresh token. Gli endpoint che richiedono un utente autenticato utilizzano lo schema HTTP Bearer.
+Gli endpoint protetti utilizzano l'autenticazione HTTP Bearer tramite access token JWT.
 
 ## 2. Informazioni generali
 
@@ -19,7 +23,9 @@ L'autenticazione degli utenti utilizza access token JWT e refresh token. Gli end
 | Nome API | CarbuLog API |
 | Versione | 1.0.0 |
 | Framework | FastAPI |
-| Protocollo | HTTP (ambiente di sviluppo) |
+| Database | MariaDB |
+| ORM | SQLAlchemy 2 |
+| Protocollo in sviluppo | HTTP |
 | Formato delle risposte | JSON |
 | Porta di sviluppo | 8000 |
 | Documentazione interattiva | `/docs` |
@@ -30,46 +36,39 @@ URL base dell'ambiente locale:
 
 `http://127.0.0.1:8000`
 
-In ambiente di produzione l'API dovrà essere esposta attraverso HTTPS.
+In produzione l'API dovrà essere esposta attraverso HTTPS.
 
 ## 3. Autenticazione
-
-L'autenticazione permette di identificare gli utenti e proteggere gli endpoint che richiedono l'accesso a dati personali o condivisi.
 
 Il sistema utilizza due tipologie di token:
 
 - **Access token:** JWT firmato dal backend, utilizzato per autenticare le richieste.
-- **Refresh token:** token opaco utilizzato per ottenere un nuovo access token senza effettuare nuovamente il login.
+- **Refresh token:** token opaco utilizzato per ottenere una nuova coppia di token senza effettuare nuovamente il login.
 
 ### 3.1 Access token
 
 L'access token viene generato dopo un login oppure dopo il rinnovo della sessione tramite refresh token.
-
-Caratteristiche:
 
 | Proprietà | Valore |
 |---|---|
 | Formato | JWT |
 | Algoritmo di firma | HS256 |
 | Durata predefinita | 15 minuti |
-| Utilizzo | Autenticazione delle richieste |
 | Identificativo utente | Claim `sub` |
 | Tipo di token | `access` |
 
-Il payload del token contiene:
+Il payload contiene:
 
 - `sub`: identificativo dell'utente, rappresentato come stringa.
 - `iat`: data e ora di emissione.
 - `exp`: data e ora di scadenza.
 - `type`: tipologia del token, impostata a `access`.
 
-Il token viene firmato utilizzando il segreto configurato sul backend. Il segreto non deve essere comunicato al client.
+Il segreto utilizzato per firmare il JWT è configurato sul backend e non deve essere comunicato al client.
 
 ### 3.2 Refresh token
 
-Il refresh token viene generato dal backend durante il login e restituito al client insieme all'access token. Viene generato nuovamente anche durante ogni operazione di rinnovo della sessione.
-
-Caratteristiche:
+Il refresh token viene generato durante il login e nuovamente durante ogni operazione di rinnovo.
 
 | Proprietà | Valore |
 |---|---|
@@ -77,95 +76,53 @@ Caratteristiche:
 | Generazione | `secrets.token_urlsafe(64)` |
 | Memorizzazione nel database | Hash SHA-256 |
 | Durata predefinita | 30 giorni |
-| Utilizzo | Rinnovo della sessione |
 
-Il refresh token originale non viene memorizzato in chiaro nel database. Viene salvato esclusivamente il suo hash SHA-256.
+Il token originale non viene memorizzato in chiaro nel database.
 
-Ogni rinnovo comporta la rotazione del refresh token:
-
-1. Il client invia il refresh token attualmente in uso.
-2. Il backend calcola il relativo hash.
-3. Il backend individua la sessione corrispondente.
-4. Vengono controllate la validità, la scadenza e l'eventuale revoca.
-5. Viene generato un nuovo refresh token.
-6. Il vecchio hash viene sostituito con quello del nuovo token.
-7. Il backend restituisce una nuova coppia di token.
-
-Il refresh token precedente non è più utilizzabile dopo il rinnovo.
+A ogni rinnovo il backend verifica la sessione, genera un nuovo refresh token e sostituisce il precedente hash. Il token precedente non è più utilizzabile.
 
 ### 3.3 Invio dell'access token
 
-Gli endpoint protetti richiedono il token nell'header HTTP `Authorization`.
-
-Formato:
+Gli endpoint protetti richiedono il token nell'header HTTP:
 
 ```http
 Authorization: Bearer <access_token>
 ```
 
-Il backend verifica:
+Il backend verifica la firma, la scadenza, il tipo di token, la presenza del claim `sub` e l'esistenza dell'utente.
 
-- La presenza delle credenziali.
-- La validità della firma JWT.
-- La scadenza del token.
-- La presenza del claim `sub`.
-- La correttezza del claim `type`.
-- L'esistenza dell'utente associato al token.
-
-Se l'autenticazione non è valida, viene restituito HTTP `401 Unauthorized`.
+In caso di autenticazione non valida viene restituito `401 Unauthorized`.
 
 ### 3.4 Gestione delle sessioni
 
 Le sessioni sono memorizzate nella tabella `sessione`.
 
-Ogni sessione contiene:
-
-| Campo | Descrizione |
-|---|---|
-| `id_sessione` | Identificativo della sessione |
-| `utente_id` | Utente associato alla sessione |
-| `refresh_token_hash` | Hash SHA-256 del refresh token |
-| `data_creazione` | Data di creazione |
-| `data_scadenza` | Data di scadenza |
-| `ultimo_utilizzo` | Data dell'ultimo rinnovo |
-| `data_revoca` | Data di eventuale revoca |
+Il refresh token viene memorizzato esclusivamente tramite hash SHA-256.
 
 Il logout revoca la sessione associata al refresh token.
 
-La verifica degli access token attualmente controlla la validità del JWT e l'esistenza dell'utente. La revoca della sessione viene applicata al refresh token; un access token già emesso può quindi rimanere utilizzabile fino alla propria scadenza.
+La revoca impedisce il rinnovo della sessione, ma un access token già emesso può rimanere utilizzabile fino alla propria scadenza.
 
 ## 4. Endpoint disponibili
 
-Gli endpoint attualmente implementati sono suddivisi nelle seguenti categorie:
+Gli endpoint implementati sono suddivisi nelle seguenti categorie:
 
 - Health: verifica dello stato dell'API e della connessione al database.
 - Authentication: registrazione, login, rinnovo dei token, logout e profilo utente.
+- Veicoli: consultazione, creazione, modifica ed eliminazione dei veicoli.
 - Rifornimenti: consultazione, creazione, modifica ed eliminazione dei rifornimenti e delle ricariche.
 - Categorie di spesa: consultazione e creazione delle categorie personali.
 - Spese: consultazione, creazione, modifica ed eliminazione delle spese associate ai veicoli.
 
-### 4.1 Health – Verifica dello stato dell'API
+### 4.1 Health – Stato dell'API
 
-**Metodo:** GET
+**Metodo:** GET  
+**Percorso:** `/health`  
+**Autenticazione:** non richiesta.
 
-**Percorso:** `/health`
+Verifica che il backend FastAPI sia operativo.
 
-**Autenticazione:** Non richiesta.
-
-**Descrizione:**
-
-Verifica che il backend FastAPI sia operativo e in grado di rispondere alle richieste HTTP.
-
-**Richiesta:**
-
-```http
-GET /health HTTP/1.1
-Host: 127.0.0.1:8000
-```
-
-**Risposta positiva:**
-
-Codice HTTP: `200 OK`
+**Risposta:** `200 OK`
 
 ```json
 {
@@ -174,43 +131,17 @@ Codice HTTP: `200 OK`
 }
 ```
 
-**Significato dei campi:**
+Questo endpoint non verifica la connessione al database.
 
-| Campo | Descrizione |
-|---|---|
-| `status` | Stato dell'API |
-| `application` | Nome dell'applicazione |
+### 4.2 Health – Connessione al database
 
-Questo endpoint verifica esclusivamente la disponibilità dell'API. Non verifica la connessione al database.
+**Metodo:** GET  
+**Percorso:** `/health/database`  
+**Autenticazione:** non richiesta.
 
-### 4.2 Health – Verifica della connessione al database
+Verifica la connessione a MariaDB attraverso SQLAlchemy, eseguendo una query equivalente a `SELECT 1`.
 
-**Metodo:** GET
-
-**Percorso:** `/health/database`
-
-**Autenticazione:** Non richiesta.
-
-**Descrizione:**
-
-Verifica che il backend riesca a comunicare con MariaDB attraverso SQLAlchemy.
-
-L'endpoint riceve una sessione tramite la dipendenza `get_db()` ed esegue la query SQL:
-
-```sql
-SELECT 1;
-```
-
-**Richiesta:**
-
-```http
-GET /health/database HTTP/1.1
-Host: 127.0.0.1:8000
-```
-
-**Risposta positiva:**
-
-Codice HTTP: `200 OK`
+**Risposta positiva:** `200 OK`
 
 ```json
 {
@@ -220,17 +151,7 @@ Codice HTTP: `200 OK`
 }
 ```
 
-**Significato dei campi:**
-
-| Campo | Descrizione |
-|---|---|
-| `status` | Stato della verifica |
-| `database` | Stato della connessione al database |
-| `test_query` | Risultato della query SQL |
-
-**Possibile risposta negativa:**
-
-Codice HTTP: `503 Service Unavailable`
+**Risposta negativa:** `503 Service Unavailable`
 
 ```json
 {
@@ -238,29 +159,19 @@ Codice HTTP: `503 Service Unavailable`
 }
 ```
 
-Questa risposta viene restituita quando si verifica un errore durante l'accesso al database.
+### 4.3 Authentication – Registrazione
 
-### 4.3 Authentication – Registrazione di un utente
+**Metodo:** POST  
+**Percorso:** `/api/auth/register`  
+**Autenticazione:** non richiesta.
 
-**Metodo:** POST
+Crea un nuovo account CarbuLog.
 
-**Percorso:** `/api/auth/register`
+Il backend valida i dati, genera l'hash della password tramite Argon2 e crea l'utente.
 
-**Autenticazione:** Non richiesta.
+**Schema:** `UtenteCreate`
 
-**Descrizione:**
-
-Permette di creare un nuovo account CarbuLog.
-
-Il client invia nome, indirizzo email e password. Il backend valida i dati, genera l'hash della password tramite Argon2 e crea il nuovo utente.
-
-**Richiesta:**
-
-```http
-POST /api/auth/register HTTP/1.1
-Host: 127.0.0.1:8000
-Content-Type: application/json
-```
+Esempio di richiesta:
 
 ```json
 {
@@ -270,55 +181,28 @@ Content-Type: application/json
 }
 ```
 
-**Schema utilizzato:** `UtenteCreate`.
+**Risposta:** `201 Created`
 
-**Risposta positiva:**
+Restituisce `UtenteResponse`.
 
-Codice HTTP: `201 Created`
+**Errori principali:**
 
-La risposta contiene i dati dell'utente secondo lo schema `UtenteResponse`.
+- `409 Conflict`: indirizzo email già registrato.
+- `422 Unprocessable Entity`: dati non validi.
 
-```json
-{
-    "id_utente": 1,
-    "nome": "Mario Rossi",
-    "email": "mario@example.com",
-    "data_creazione": "2026-12-19T10:00:00"
-}
-```
-
-**Possibili errori:**
-
-| Codice | Significato | Condizione |
-|---|---|---|
-| `409 Conflict` | Conflitto | Indirizzo email già registrato |
-| `422 Unprocessable Entity` | Dati non validi | Errore di validazione dei campi |
-
-La password non viene mai restituita nella risposta e non viene memorizzata in chiaro.
-
-La registrazione non restituisce automaticamente una coppia di token: per autenticarsi è necessario utilizzare l'endpoint di login.
+La registrazione non restituisce automaticamente i token. Per autenticarsi è necessario utilizzare il login.
 
 ### 4.4 Authentication – Login
 
-**Metodo:** POST
+**Metodo:** POST  
+**Percorso:** `/api/auth/login`  
+**Autenticazione:** non richiesta.
 
-**Percorso:** `/api/auth/login`
+Verifica email e password. Se le credenziali sono corrette, crea una nuova sessione e restituisce entrambi i token.
 
-**Autenticazione:** Non richiesta.
+**Schema:** `LoginRequest`
 
-**Descrizione:**
-
-Permette a un utente già registrato di autenticarsi.
-
-Il backend verifica l'indirizzo email e la password. Se le credenziali sono corrette, crea una nuova sessione e restituisce un access token e un refresh token.
-
-**Richiesta:**
-
-```http
-POST /api/auth/login HTTP/1.1
-Host: 127.0.0.1:8000
-Content-Type: application/json
-```
+Esempio di richiesta:
 
 ```json
 {
@@ -327,11 +211,7 @@ Content-Type: application/json
 }
 ```
 
-**Schema utilizzato:** `LoginRequest`.
-
-**Risposta positiva:**
-
-Codice HTTP: `200 OK`
+**Risposta:** `200 OK`
 
 ```json
 {
@@ -341,36 +221,20 @@ Codice HTTP: `200 OK`
 }
 ```
 
-**Possibili errori:**
+**Errori principali:**
 
-| Codice | Significato | Condizione |
-|---|---|---|
-| `401 Unauthorized` | Credenziali non valide | Email inesistente o password errata |
-| `422 Unprocessable Entity` | Dati non validi | Errore di validazione dei campi |
-
-Il client deve conservare entrambi i token e utilizzare l'access token per le richieste protette.
+- `401 Unauthorized`: email inesistente o password errata.
+- `422 Unprocessable Entity`: dati non validi.
 
 ### 4.5 Authentication – Rinnovo dei token
 
-**Metodo:** POST
+**Metodo:** POST  
+**Percorso:** `/api/auth/refresh`  
+**Autenticazione:** non richiede un access token Bearer. Richiede un refresh token valido nel corpo della richiesta.
 
-**Percorso:** `/api/auth/refresh`
+**Schema:** `RefreshRequest`
 
-**Autenticazione:** Non richiede un access token Bearer. Richiede un refresh token valido nel corpo della richiesta.
-
-**Descrizione:**
-
-Permette di ottenere una nuova coppia di token utilizzando il refresh token attualmente valido.
-
-Il backend verifica la sessione, controlla che non sia scaduta o revocata e sostituisce il refresh token precedente con uno nuovo.
-
-**Richiesta:**
-
-```http
-POST /api/auth/refresh HTTP/1.1
-Host: 127.0.0.1:8000
-Content-Type: application/json
-```
+Esempio:
 
 ```json
 {
@@ -378,11 +242,7 @@ Content-Type: application/json
 }
 ```
 
-**Schema utilizzato:** `RefreshRequest`.
-
-**Risposta positiva:**
-
-Codice HTTP: `200 OK`
+**Risposta:** `200 OK`
 
 ```json
 {
@@ -392,38 +252,22 @@ Codice HTTP: `200 OK`
 }
 ```
 
-**Possibili errori:**
+Il backend verifica la sessione e ruota il refresh token.
 
-| Codice | Significato | Condizione |
-|---|---|---|
-| `401 Unauthorized` | Refresh token non valido | Token inesistente, scaduto o revocato |
-| `422 Unprocessable Entity` | Dati non validi | Refresh token mancante o non valido rispetto allo schema |
+**Errori principali:**
 
-Il client deve sostituire entrambi i token precedentemente memorizzati con quelli ricevuti.
-
-Il vecchio refresh token non deve essere riutilizzato.
+- `401 Unauthorized`: refresh token inesistente, scaduto o revocato.
+- `422 Unprocessable Entity`: richiesta non valida.
 
 ### 4.6 Authentication – Logout
 
-**Metodo:** POST
+**Metodo:** POST  
+**Percorso:** `/api/auth/logout`  
+**Autenticazione:** non richiede un access token Bearer. Richiede il refresh token nel corpo.
 
-**Percorso:** `/api/auth/logout`
+**Schema:** `RefreshRequest`
 
-**Autenticazione:** Non richiede un access token Bearer. Richiede il refresh token nel corpo della richiesta.
-
-**Descrizione:**
-
-Permette di revocare la sessione associata al refresh token.
-
-Il backend individua la sessione e valorizza `data_revoca`. Se la sessione non esiste oppure è già stata revocata, l'operazione non produce ulteriori modifiche.
-
-**Richiesta:**
-
-```http
-POST /api/auth/logout HTTP/1.1
-Host: 127.0.0.1:8000
-Content-Type: application/json
-```
+Esempio:
 
 ```json
 {
@@ -431,844 +275,501 @@ Content-Type: application/json
 }
 ```
 
-**Schema utilizzato:** `RefreshRequest`.
+**Risposta:** `204 No Content`
 
-**Risposta positiva:**
+La sessione associata viene revocata. Il client deve eliminare localmente i token.
 
-Codice HTTP: `204 No Content`
+Un access token già emesso rimane valido fino alla propria scadenza.
 
-La risposta non contiene un corpo JSON.
+### 4.7 Authentication – Profilo utente
 
-**Possibili errori:**
-
-| Codice | Significato | Condizione |
-|---|---|---|
-| `422 Unprocessable Entity` | Dati non validi | Refresh token mancante o non valido rispetto allo schema |
-
-Il client deve eliminare localmente i token dopo il logout.
-
-La revoca impedisce il rinnovo della sessione tramite il refresh token. L'access token già emesso rimane valido fino alla propria scadenza.
-
-### 4.7 Authentication – Profilo dell'utente autenticato
-
-**Metodo:** GET
-
-**Percorso:** `/api/auth/me`
-
-**Autenticazione:** Richiesta.
-
-**Descrizione:**
-
-Restituisce le informazioni dell'utente associato all'access token utilizzato nella richiesta.
-
-Il backend verifica il token Bearer, individua l'utente e restituisce i dati attraverso lo schema `UtenteResponse`.
-
-**Richiesta:**
-
-```http
-GET /api/auth/me HTTP/1.1
-Host: 127.0.0.1:8000
-Authorization: Bearer <access_token>
-```
-
-**Risposta positiva:**
-
-Codice HTTP: `200 OK`
-
-```json
-{
-    "id_utente": 1,
-    "nome": "Mario Rossi",
-    "email": "mario@example.com",
-    "data_creazione": "2026-12-19T10:00:00"
-}
-```
-
-**Possibili errori:**
-
-| Codice | Significato | Condizione |
-|---|---|---|
-| `401 Unauthorized` | Autenticazione non valida | Token mancante, non valido o scaduto |
-| `422 Unprocessable Entity` | Parametri non validi | Errore di validazione della richiesta |
-
-La risposta non contiene la password né il relativo hash.
-
-### 4.8 GET – Elenco rifornimenti
-
-**Endpoint**
-
-`GET /api/veicoli/{veicolo_id}/rifornimenti`
-
+**Metodo:** GET  
+**Percorso:** `/api/auth/me`  
 **Autenticazione:** obbligatoria.
 
-**Descrizione**
-
-Restituisce tutti i rifornimenti associati al veicolo, ordinati per data e ora decrescente.
-
-L'accesso è consentito:
-- Al proprietario del veicolo.
-- A un collaboratore con condivisione attiva.
+Restituisce i dati dell'utente associato all'access token.
 
 **Risposta:** `200 OK`
 
-Restituisce un array di oggetti `RifornimentoResponse`.
+Restituisce `UtenteResponse`.
 
-**Errori**
+**Errori principali:**
 
-- `401 Unauthorized`: autenticazione mancante o non valida.
-- `404 Not Found`: veicolo inesistente oppure utente senza accesso al veicolo.
+- `401 Unauthorized`: token mancante, non valido o scaduto.
 
----
+La risposta non contiene la password né il relativo hash.
 
-### 4.9 POST – Creazione rifornimento
+## 5. Veicoli
 
-**Endpoint**
+Router: `app/api/routers/veicoli.py`  
+Service: `app/services/veicolo_service.py`  
+Repository: `app/repositories/veicolo_repository.py`
 
-`POST /api/veicoli/{veicolo_id}/rifornimenti`
+Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
 
-**Autenticazione:** obbligatoria.
+### 5.1 GET – Elenco dei veicoli accessibili
 
-**Descrizione**
+**Percorso:** `GET /api/veicoli`
 
-Crea un nuovo rifornimento associato al veicolo.
+Restituisce i veicoli:
 
-Il backend:
-- Verifica l'accesso dell'utente al veicolo.
-- Verifica l'esistenza dell'alimentazione.
-- Verifica che l'alimentazione sia associata al veicolo.
-- Verifica la coerenza tra alimentazione e quantità.
-- Verifica che il tipo di ricarica sia utilizzato soltanto per alimentazioni elettriche.
-- Calcola il prezzo unitario quando è presente la quantità.
-- Determina automaticamente l'autore del rifornimento.
-- Determina automaticamente l'unità di misura in base all'alimentazione.
+- Di proprietà dell'utente autenticato.
+- Condivisi con l'utente tramite una collaborazione nello stato `ATTIVA`.
+
+I veicoli non accessibili non vengono restituiti.
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di oggetti `VeicoloResponse`, comprendenti le relative alimentazioni.
+
+### 5.2 GET – Dettaglio di un veicolo
+
+**Percorso:** `GET /api/veicoli/{veicolo_id}`
+
+Restituisce i dati del veicolo identificato da `veicolo_id`, comprese le alimentazioni associate.
+
+L'accesso è consentito al proprietario e ai collaboratori con condivisione attiva.
+
+**Risposta:** `200 OK`
+
+Restituisce `VeicoloResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+
+### 5.3 POST – Creazione di un veicolo
+
+**Percorso:** `POST /api/veicoli`
+
+Crea un nuovo veicolo associato all'utente autenticato.
+
+**Schema:** `VeicoloCreate`
+
+Esempio di richiesta:
+
+```json
+{
+    "nome_personalizzato": "La mia auto",
+    "marca": "Fiat",
+    "modello": "Panda",
+    "targa": null,
+    "anno": 2022,
+    "chilometraggio": 35000,
+    "alimentazioni": [1]
+}
+```
+
+Il campo `alimentazioni` contiene gli identificativi delle tipologie di alimentazione associate al veicolo.
+
+Il proprietario viene determinato dal backend attraverso l'utente autenticato e non viene ricevuto dal client.
+
+Il backend verifica che:
+
+- I campi obbligatori siano validi.
+- Sia presente almeno un'alimentazione.
+- Gli identificativi delle alimentazioni esistano.
+- Non siano presenti identificativi duplicati.
 
 **Risposta:** `201 Created`
 
-Restituisce l'oggetto `RifornimentoResponse` appena creato.
+Restituisce `VeicoloResponse`.
 
-**Errori**
+**Errori principali:**
 
-- `401 Unauthorized`: autenticazione mancante o non valida.
-- `404 Not Found`: veicolo inesistente, utente senza accesso oppure alimentazione inesistente.
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: una o più alimentazioni non esistono.
+- `422 Unprocessable Entity`: dati non validi, alimentazioni duplicate o campi obbligatori non validi.
+
+### 5.4 PATCH – Modifica di un veicolo
+
+**Percorso:** `PATCH /api/veicoli/{veicolo_id}`
+
+Modifica parzialmente i dati di un veicolo.
+
+**Schema:** `VeicoloUpdate`
+
+I campi non specificati mantengono il valore precedente.
+
+Il backend verifica che il richiedente sia proprietario del veicolo. I collaboratori non possono modificarne i dati.
+
+Se viene specificato `alimentazioni`, l'elenco precedente viene sostituito con quello ricevuto. Deve essere presente almeno un identificativo valido.
+
+**Risposta:** `200 OK`
+
+Restituisce `VeicoloResponse` aggiornato.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: utente autenticato che non è proprietario.
+- `404 Not Found`: veicolo inesistente o non accessibile, oppure alimentazione inesistente.
+- `422 Unprocessable Entity`: richiesta vuota, campi obbligatori impostati a NULL, alimentazioni duplicate o dati non validi.
+
+### 5.5 DELETE – Eliminazione di un veicolo
+
+**Percorso:** `DELETE /api/veicoli/{veicolo_id}`
+
+Elimina il veicolo.
+
+L'operazione è consentita esclusivamente al proprietario.
+
+Per effetto delle regole di integrità referenziale, l'eliminazione del veicolo comporta anche l'eliminazione dei dati dipendenti previsti dal modello, tra cui rifornimenti, spese, manutenzioni, promemoria, condivisioni e associazioni alle alimentazioni.
+
+**Risposta:** `204 No Content`
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: utente autenticato che non è proprietario.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+
+## 6. Rifornimenti
+
+Router: `app/api/routers/rifornimenti.py`  
+Service: `app/services/rifornimento_service.py`
+
+Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
+
+La stessa entità gestisce rifornimenti tradizionali e ricariche elettriche.
+
+### 6.1 GET – Elenco rifornimenti
+
+**Percorso:** `GET /api/veicoli/{veicolo_id}/rifornimenti`
+
+Restituisce i rifornimenti associati al veicolo, ordinati per data e ora decrescente.
+
+L'accesso è consentito al proprietario e ai collaboratori con condivisione attiva.
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di `RifornimentoResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+
+### 6.2 POST – Creazione rifornimento
+
+**Percorso:** `POST /api/veicoli/{veicolo_id}/rifornimenti`
+
+**Schema:** `RifornimentoCreate`
+
+Crea un nuovo rifornimento o una nuova ricarica.
+
+Il backend:
+
+- Verifica l'accesso al veicolo.
+- Verifica l'esistenza dell'alimentazione.
+- Verifica che l'alimentazione sia associata al veicolo.
+- Verifica la coerenza tra alimentazione, quantità e tipo di ricarica.
+- Determina automaticamente l'autore e l'unità di misura.
+- Calcola il prezzo unitario quando possibile.
+
+**Risposta:** `201 Created`
+
+Restituisce `RifornimentoResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo o alimentazione inesistente, oppure veicolo non accessibile.
 - `400 Bad Request`: alimentazione esistente ma non associata al veicolo.
-- `422 Unprocessable Entity`: dati non validi, quantità obbligatoria mancante, tipo di ricarica non ammesso, quantità zero durante il calcolo del prezzo unitario oppure superamento dei limiti numerici.
+- `422 Unprocessable Entity`: dati non validi o regole applicative non rispettate.
 
----
+### 6.3 PATCH – Modifica rifornimento
 
-### 4.10 PATCH – Modifica rifornimento
+**Percorso:** `PATCH /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 
-**Endpoint**
-
-`PATCH /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
-
-**Autenticazione:** obbligatoria.
-
-**Descrizione**
+**Schema:** `RifornimentoUpdate`
 
 Modifica parzialmente un rifornimento esistente.
 
-I campi non specificati nella richiesta mantengono il valore precedente.
+Il backend verifica l'accesso al veicolo, l'appartenenza del rifornimento e i permessi dell'utente.
 
-Il backend:
-- Verifica l'accesso al veicolo di origine.
-- Verifica che il rifornimento appartenga al veicolo indicato.
-- Verifica i permessi dell'utente.
-- Verifica l'accesso al veicolo di destinazione, se il rifornimento viene trasferito.
-- Verifica l'associazione dell'alimentazione al veicolo di destinazione.
-- Verifica la coerenza tra alimentazione, quantità e tipo di ricarica.
-- Aggiorna automaticamente i campi derivati.
-- Ricalcola importo totale e prezzo unitario quando necessario.
+È possibile trasferire un rifornimento a un altro veicolo tramite `veicolo_id`, purché l'utente abbia accesso sia al veicolo di origine sia a quello di destinazione e l'alimentazione sia associata al veicolo di destinazione.
 
-Il trasferimento di un rifornimento a un altro veicolo è consentito tramite il campo `veicolo_id`, purché l'utente abbia accesso sia al veicolo di origine sia a quello di destinazione.
-
-**Permessi**
+**Permessi:**
 
 - Proprietario: può modificare tutti i rifornimenti del veicolo.
 - Collaboratore: può modificare esclusivamente i propri rifornimenti.
 
 **Risposta:** `200 OK`
 
-Restituisce l'oggetto `RifornimentoResponse` aggiornato.
+Restituisce `RifornimentoResponse` aggiornato.
 
-**Errori**
+**Errori principali:**
 
-- `401 Unauthorized`: autenticazione mancante o non valida.
+- `401 Unauthorized`: autenticazione non valida.
 - `403 Forbidden`: collaboratore che tenta di modificare un rifornimento non proprio.
-- `404 Not Found`: veicolo inesistente, utente senza accesso, rifornimento inesistente oppure alimentazione inesistente.
+- `404 Not Found`: veicolo, rifornimento o alimentazione inesistente oppure non accessibile.
 - `400 Bad Request`: alimentazione non associata al veicolo di destinazione.
-- `422 Unprocessable Entity`: dati non validi, quantità mancante, tipo di ricarica non ammesso, quantità zero durante un calcolo economico oppure superamento dei limiti numerici.
+- `422 Unprocessable Entity`: dati non validi o regole applicative non rispettate.
 
----
+### 6.4 DELETE – Eliminazione rifornimento
 
-### 4.11 DELETE – Eliminazione rifornimento
+**Percorso:** `DELETE /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 
-**Endpoint**
+Elimina definitivamente il rifornimento.
 
-`DELETE /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
-
-**Autenticazione:** obbligatoria.
-
-**Descrizione**
-
-Elimina definitivamente un rifornimento dal database.
-
-**Permessi**
+**Permessi:**
 
 - Proprietario: può eliminare qualsiasi rifornimento del veicolo.
 - Collaboratore: non può eliminare rifornimenti.
 
 **Risposta:** `204 No Content`
 
-L'operazione termina senza restituire un corpo nella risposta.
+**Errori principali:**
 
-**Errori**
-
-- `401 Unauthorized`: autenticazione mancante o non valida.
+- `401 Unauthorized`: autenticazione non valida.
 - `403 Forbidden`: collaboratore che tenta di eliminare un rifornimento.
-- `404 Not Found`: veicolo inesistente, utente senza accesso oppure rifornimento inesistente.
+- `404 Not Found`: veicolo o rifornimento inesistente oppure non accessibile.
 
-## 5. Codici di stato HTTP
+## 7. Categorie di spesa
 
-Gli endpoint attualmente implementati possono utilizzare i seguenti codici HTTP:
+Router: `app/api/routers/categorie_spesa.py`  
+Service: `app/services/categoria_spesa_service.py`  
+Repository: `app/repositories/categoria_spesa_repository.py`
+
+Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
+
+Le categorie possono essere:
+
+- **Predefinite:** appartengono al sistema e hanno `utente_id = NULL`.
+- **Personalizzate:** appartengono all'utente che le ha create.
+
+### 7.1 GET – Elenco categorie
+
+**Percorso:** `GET /api/categorie-spesa`
+
+Restituisce le categorie predefinite e quelle personali dell'utente autenticato.
+
+Le categorie personalizzate degli altri utenti non vengono restituite.
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di `CategoriaSpesaResponse`.
+
+### 7.2 POST – Creazione categoria
+
+**Percorso:** `POST /api/categorie-spesa`
+
+**Schema:** `CategoriaSpesaCreate`
+
+Crea una categoria principale o una sottocategoria personale.
+
+Esempio:
+
+```json
+{
+    "nome": "Manutenzione",
+    "descrizione": "Spese di manutenzione del veicolo",
+    "categoria_padre_id": null
+}
+```
+
+Per creare una sottocategoria è necessario specificare `categoria_padre_id`.
+
+Il backend determina automaticamente `utente_id` in base all'utente autenticato.
+
+Il service verifica:
+
+- L'esistenza della categoria padre, se specificata.
+- La proprietà della categoria padre.
+- Il rispetto della gerarchia massima di due livelli.
+- L'unicità del nome nello stesso ambito.
+- La validità dei dati.
+
+**Risposta:** `201 Created`
+
+Restituisce `CategoriaSpesaResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: tentativo di utilizzare una categoria personalizzata appartenente a un altro utente.
+- `404 Not Found`: categoria padre inesistente.
+- `409 Conflict`: nome già utilizzato nello stesso ambito.
+- `422 Unprocessable Entity`: dati non validi o gerarchia non consentita.
+
+## 8. Spese
+
+Router: `app/api/routers/spese.py`  
+Service: `app/services/spesa_service.py`  
+Repository: `app/repositories/spesa_repository.py`
+
+Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
+
+### 8.1 GET – Elenco spese
+
+**Percorso:** `GET /api/veicoli/{veicolo_id}/spese`
+
+Restituisce tutte le spese associate al veicolo.
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di `SpesaResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+
+### 8.2 POST – Creazione spesa
+
+**Percorso:** `POST /api/veicoli/{veicolo_id}/spese`
+
+**Schema:** `SpesaCreate`
+
+Esempio:
+
+```json
+{
+    "categoria_id": 1,
+    "importo": 75.50,
+    "data_spesa": "2026-12-20",
+    "descrizione": "Cambio olio"
+}
+```
+
+Il veicolo e l'utente autore vengono determinati dal backend.
+
+La categoria deve essere predefinita oppure personalizzata e appartenente all'utente autenticato.
+
+**Risposta:** `201 Created`
+
+Restituisce `SpesaResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: categoria personalizzata appartenente a un altro utente.
+- `404 Not Found`: veicolo non accessibile o categoria inesistente.
+- `422 Unprocessable Entity`: dati non validi.
+
+### 8.3 PATCH – Modifica spesa
+
+**Percorso:** `PATCH /api/veicoli/{veicolo_id}/spese/{spesa_id}`
+
+**Schema:** `SpesaUpdate`
+
+Modifica parzialmente una spesa. I campi omessi mantengono il valore precedente.
+
+**Permessi:**
+
+- Proprietario: può modificare tutte le spese del veicolo.
+- Collaboratore: può modificare esclusivamente le proprie spese.
+
+La categoria eventualmente specificata deve essere utilizzabile dall'utente.
+
+**Risposta:** `200 OK`
+
+Restituisce `SpesaResponse` aggiornata.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: collaboratore che tenta di modificare una spesa non propria oppure categoria non autorizzata.
+- `404 Not Found`: veicolo, spesa o categoria inesistente oppure non accessibile.
+- `422 Unprocessable Entity`: dati non validi.
+
+### 8.4 DELETE – Eliminazione spesa
+
+**Percorso:** `DELETE /api/veicoli/{veicolo_id}/spese/{spesa_id}`
+
+Elimina definitivamente una spesa.
+
+**Permessi:**
+
+- Proprietario: può eliminare tutte le spese del veicolo.
+- Collaboratore: può eliminare esclusivamente le proprie spese.
+
+**Risposta:** `204 No Content`
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: collaboratore che tenta di eliminare una spesa non propria.
+- `404 Not Found`: veicolo o spesa inesistente oppure non accessibile.
+
+## 9. Codici di stato HTTP
+
+Gli endpoint implementati possono utilizzare i seguenti codici:
 
 | Codice | Significato | Utilizzo |
 |---|---|---|
-| `200 OK` | Richiesta completata correttamente | Consultazione, login, rinnovo token e aggiornamento |
-| `201 Created` | Risorsa creata correttamente | Registrazione utente e creazione rifornimento |
-| `204 No Content` | Operazione completata senza contenuto di risposta | Logout ed eliminazione rifornimento |
+| `200 OK` | Richiesta completata | Consultazione, login, rinnovo token e aggiornamento |
+| `201 Created` | Risorsa creata | Registrazione, creazione veicolo, rifornimento, categoria e spesa |
+| `204 No Content` | Operazione completata senza corpo | Logout ed eliminazioni |
+| `400 Bad Request` | Richiesta non accettabile secondo la logica applicativa | Alimentazione non associata al veicolo |
 | `401 Unauthorized` | Autenticazione non valida | Token assente, non valido o scaduto; credenziali errate |
 | `403 Forbidden` | Operazione non consentita | Utente autenticato senza permessi sufficienti |
-| `404 Not Found` | Risorsa non trovata | Risorsa inesistente o accesso non disponibile secondo il service |
-| `409 Conflict` | Conflitto | Indirizzo email già registrato oppure nome di categoria già utilizzato nello stesso ambito |
-| `422 Unprocessable Entity` | Richiesta non valida | Errore di validazione dei dati o delle regole applicative |
+| `404 Not Found` | Risorsa non trovata o non accessibile | Risorsa inesistente o accesso non disponibile secondo il service |
+| `409 Conflict` | Conflitto | Email duplicata o nome categoria già utilizzato nello stesso ambito |
+| `422 Unprocessable Entity` | Richiesta non valida | Errori di validazione Pydantic o regole applicative |
 | `503 Service Unavailable` | Servizio non disponibile | Errore durante la verifica della connessione al database |
 
-FastAPI utilizza HTTP `422` per gli errori di validazione delle richieste. Gli errori applicativi vengono invece gestiti dai service e restituiti attraverso le eccezioni HTTP previste.
+FastAPI utilizza HTTP `422` per gli errori di validazione delle richieste. Gli errori applicativi vengono gestiti dai service attraverso le eccezioni HTTP previste.
 
-## 6. Documentazione interattiva
+## 10. Documentazione interattiva
 
-FastAPI genera automaticamente una documentazione interattiva basata sullo standard OpenAPI.
+FastAPI genera automaticamente la documentazione OpenAPI.
 
-È disponibile all'indirizzo:
+Gli indirizzi disponibili nell'ambiente locale sono:
 
-`http://127.0.0.1:8000/docs`
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- ReDoc: `http://127.0.0.1:8000/redoc`
+- Specifica OpenAPI: `http://127.0.0.1:8000/openapi.json`
 
-Attraverso Swagger UI è possibile:
+Attraverso Swagger UI è possibile consultare gli endpoint, gli schemi, le risposte e i codici HTTP, oltre a eseguire richieste di prova.
 
-- Consultare gli endpoint disponibili.
-- Visualizzare i metodi HTTP.
-- Leggere le descrizioni delle operazioni.
-- Consultare gli schemi delle richieste e delle risposte.
-- Eseguire richieste direttamente dal browser.
-- Consultare i codici di stato restituiti dal server.
-- Inserire un access token Bearer per provare gli endpoint protetti.
-
-È inoltre disponibile la documentazione alternativa:
-
-`http://127.0.0.1:8000/redoc`
-
-La specifica OpenAPI in formato JSON è disponibile all'indirizzo:
-
-`http://127.0.0.1:8000/openapi.json`
-
-## 7. Schemi Pydantic
-
-Gli schemi Pydantic definiscono la struttura dei dati utilizzati dal backend per validare le richieste e costruire le risposte JSON.
+## 11. Schemi Pydantic
 
 Gli schemi sono organizzati nella directory:
 
 `backend/app/schemas/`
 
-### 7.1 Utente
-
-File: `app/schemas/utente.py`
-
-#### UtenteCreate
-
-Schema utilizzato per la registrazione di un nuovo utente.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `nome` | str | Sì | Da 1 a 100 caratteri |
-| `email` | EmailStr | Sì | Indirizzo email valido |
-| `password` | str | Sì | Da 8 a 128 caratteri |
-
-La password viene ricevuta dal backend per la successiva elaborazione e memorizzazione sotto forma di hash Argon2. Non deve essere salvata in chiaro nel database.
-
-#### UtenteResponse
-
-Schema utilizzato per restituire i dati di un utente.
-
-| Campo | Tipo | Descrizione |
-|---|---|---|
-| `id_utente` | int | Identificativo dell'utente |
-| `nome` | str | Nome dell'utente |
-| `email` | EmailStr | Indirizzo email |
-| `data_creazione` | datetime | Data di creazione dell'account |
-
-La risposta non contiene la password né il relativo hash.
-
-Lo schema utilizza `ConfigDict(from_attributes=True)` per consentire la conversione diretta dagli oggetti ORM SQLAlchemy.
-
-### 7.2 Autenticazione
-
-File: `app/schemas/auth.py`
-
-#### LoginRequest
-
-Schema utilizzato per validare le credenziali di accesso.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `email` | EmailStr | Sì | Indirizzo email valido |
-| `password` | str | Sì | Da 8 a 128 caratteri |
-
-#### RefreshRequest
-
-Schema utilizzato per le operazioni di rinnovo e revoca delle sessioni.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `refresh_token` | str | Sì | Stringa non vuota |
-
-#### TokenResponse
-
-Schema utilizzato per restituire la coppia di token.
-
-| Campo | Tipo | Descrizione |
-|---|---|---|
-| `access_token` | str | JWT utilizzato per autenticare le richieste |
-| `refresh_token` | str | Token utilizzato per rinnovare la sessione |
-| `token_type` | str | Tipologia del token, valore predefinito `bearer` |
-
-### 7.3 Veicolo
-
-File: `app/schemas/veicolo.py`
-
-#### VeicoloCreate
-
-Schema utilizzato per la creazione di un nuovo veicolo.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `nome_personalizzato` | str | Sì | Da 1 a 100 caratteri |
-| `marca` | str | Sì | Da 1 a 100 caratteri |
-| `modello` | str | Sì | Da 1 a 100 caratteri |
-| `targa` | str \| None | No | Massimo 20 caratteri |
-| `anno` | int \| None | No | Valore minimo 1886 |
-| `chilometraggio` | int \| None | No | Valore maggiore o uguale a 0 |
-| `alimentazioni` | list[int] | Sì | Deve contenere almeno un ID |
-
-L'identificativo del proprietario non viene ricevuto dal client. Viene determinato dal backend in base all'utente autenticato.
-
-Il service dovrà verificare che tutti gli identificativi delle alimentazioni ricevuti esistano nel database.
-
-#### VeicoloUpdate
-
-Schema utilizzato per modificare i dati di un veicolo.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `nome_personalizzato` | str \| None | No | Da 1 a 100 caratteri; non può essere NULL se inviato |
-| `marca` | str \| None | No | Da 1 a 100 caratteri; non può essere NULL se inviata |
-| `modello` | str \| None | No | Da 1 a 100 caratteri; non può essere NULL se inviato |
-| `targa` | str \| None | No | Massimo 20 caratteri; può essere NULL |
-| `anno` | int \| None | No | Valore minimo 1886; può essere NULL |
-| `chilometraggio` | int \| None | No | Valore maggiore o uguale a 0; può essere NULL |
-| `alimentazioni` | list[int] \| None | No | Se inviata, deve contenere almeno un ID |
-
-Lo schema applica le seguenti regole:
-
-- Deve essere specificato almeno un campo da modificare.
-- I campi `nome_personalizzato`, `marca`, `modello` e `alimentazioni` non possono essere impostati a NULL.
-- I campi facoltativi `targa`, `anno` e `chilometraggio` possono essere impostati a NULL.
-- Se `alimentazioni` viene specificato, deve contenere almeno un identificativo.
-
-La distinzione tra campo omesso e campo esplicitamente impostato a NULL viene gestita attraverso `model_fields_set`.
-
-#### VeicoloResponse
-
-Schema utilizzato per restituire i dati di un veicolo.
-
-| Campo | Tipo | Descrizione |
-|---|---|---|
-| `id_veicolo` | int | Identificativo del veicolo |
-| `nome_personalizzato` | str | Nome assegnato al veicolo |
-| `marca` | str | Marca |
-| `modello` | str | Modello |
-| `targa` | str \| None | Targa |
-| `anno` | int \| None | Anno di immatricolazione |
-| `chilometraggio` | int \| None | Chilometraggio attuale |
-| `data_creazione` | datetime | Data di registrazione |
-
-Lo schema utilizza `ConfigDict(from_attributes=True)`.
-
-### 7.4 Alimentazione
-
-File: `app/schemas/alimentazione.py`
-
-Le tipologie di alimentazione sono gestite centralmente dal backend. Non è prevista, al momento, la modifica diretta di queste informazioni da parte degli utenti.
-
-#### AlimentazioneCreate
-
-Schema utilizzato per la creazione di una tipologia di alimentazione.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `nome` | str | Sì | Da 1 a 50 caratteri |
-| `unita_predefinita` | str | Sì | Da 1 a 10 caratteri |
-
-#### AlimentazioneResponse
-
-Schema utilizzato per restituire i dati di una tipologia di alimentazione.
-
-| Campo | Tipo | Descrizione |
-|---|---|---|
-| `id_alimentazione` | int | Identificativo dell'alimentazione |
-| `nome` | str | Nome della tipologia |
-| `unita_predefinita` | str | Unità di misura predefinita |
-
-Lo schema utilizza `ConfigDict(from_attributes=True)`.
-
-### 7.5 Condivisione
-
-File: `app/schemas/condivisione.py`
-
-La condivisione permette al proprietario di un veicolo di invitare un altro utente a collaborare.
-
-Il sistema prevede esclusivamente il ruolo `COLLABORATORE`.
-
-#### CondivisioneCreate
-
-Schema utilizzato per inviare un invito a un utente.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `email` | EmailStr | Sì | Indirizzo email valido |
-
-Il client invia esclusivamente l'indirizzo email dell'utente da invitare.
-
-Il backend dovrà:
-
-- Individuare l'utente attraverso il suo indirizzo email.
-- Verificare che l'utente esista.
-- Verificare che il richiedente sia proprietario del veicolo.
-- Impostare il ruolo `COLLABORATORE`.
-- Impostare lo stato iniziale `IN_ATTESA`.
-- Generare automaticamente `data_invito`.
-
-Se l'account associato all'indirizzo email non esiste, il backend dovrà restituire un errore.
-
-#### CondivisioneResponse
-
-Schema utilizzato per restituire i dati di una condivisione.
-
-| Campo | Tipo | Descrizione |
-|---|---|---|
-| `id_condivisione` | int | Identificativo della condivisione |
-| `utente_id` | int | Identificativo dell'utente invitato |
-| `veicolo_id` | int | Identificativo del veicolo condiviso |
-| `ruolo` | str | Ruolo assegnato |
-| `stato` | str | Stato della condivisione |
-| `data_invito` | datetime | Data e ora di invio dell'invito |
-| `data_inizio` | datetime \| None | Data di attivazione |
-| `data_fine` | datetime \| None | Data di revoca |
-
-Lo schema utilizza `ConfigDict(from_attributes=True)`.
-
-Non è previsto uno schema generico `CondivisioneUpdate`: le modifiche allo stato vengono gestite attraverso operazioni applicative specifiche, come accettazione, revoca e ripristino.
-
-### 7.6 Rifornimento
-
-File: `app/schemas/rifornimento.py`
-
-Il sistema gestisce sia i rifornimenti tradizionali sia le ricariche elettriche attraverso un'unica entità.
-
-Gli schemi Pydantic `RifornimentoCreate`, `RifornimentoUpdate` e `RifornimentoResponse` sono implementati e sottoposti a test. Sono inoltre implementati e testati il repository, il service e i relativi endpoint REST.
-
-#### RifornimentoCreate
-
-Schema utilizzato per la registrazione di un nuovo rifornimento o di una nuova ricarica.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `data_ora` | datetime | Sì | Data e ora dell'operazione |
-| `tipo_alimentazione` | int | Sì | Valore maggiore di 0 |
-| `importo_totale` | Decimal | Sì | Valore ≥ 0, massimo 12 cifre totali e 2 decimali |
-| `quantita` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali |
-| `prezzo_unitario` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 4 decimali |
-| `chilometraggio` | int | Sì | Valore ≥ 0 |
-| `km_ultimo_rifornimento` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali |
-| `completamento` | Literal | No | `COMPLETO`, `PARZIALE`, `NON_SPECIFICATO`; valore predefinito `NON_SPECIFICATO` |
-| `metodo_pagamento` | Literal \| None | No | `CONTANTI`, `CARTA`, `APP`, `ALTRO`, `NON_SPECIFICATO` oppure NULL |
-| `distributore` | str \| None | No | Massimo 150 caratteri |
-| `indirizzo` | str \| None | No | Massimo 255 caratteri |
-| `identificativo_colonnina` | str \| None | No | Massimo 100 caratteri |
-| `tipo_ricarica` | Literal \| None | No | `CASA`, `COLONNINA` oppure NULL |
-| `note` | str \| None | No | Testo libero |
-
-I campi obbligatori devono essere presenti nella richiesta. I campi facoltativi possono essere omessi oppure impostati esplicitamente a NULL.
-
-Il campo `importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre fornito.
-
-La quantità è obbligatoria per le alimentazioni non elettriche, mentre può essere omessa per quelle elettriche. Il prezzo unitario può essere omesso.
-
-Il campo `km_ultimo_rifornimento` è facoltativo e permette di specificare il chilometraggio del precedente rifornimento.
-
-Gli identificativi dell'utente autore (`created_by`) e del veicolo vengono determinati dal backend in base al contesto della richiesta e non sono campi modificabili attraverso questo schema.
-
-#### RifornimentoUpdate
-
-Schema utilizzato per validare i dati di aggiornamento di un rifornimento tramite PATCH.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `veicolo_id` | int \| None | No | Maggiore di 0; non può essere NULL se inviato |
-| `data_ora` | datetime \| None | No | Non può essere NULL se inviata |
-| `tipo_alimentazione` | int \| None | No | Maggiore di 0; non può essere NULL se inviato |
-| `importo_totale` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 2 decimali; non può essere NULL se inviato |
-| `quantita` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali; può essere NULL |
-| `prezzo_unitario` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 4 decimali; può essere NULL |
-| `chilometraggio` | int \| None | No | Valore ≥ 0; non può essere NULL se inviato |
-| `km_ultimo_rifornimento` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 3 decimali; può essere NULL |
-| `completamento` | Literal \| None | No | `COMPLETO`, `PARZIALE`, `NON_SPECIFICATO`; non può essere NULL se inviato |
-| `metodo_pagamento` | Literal \| None | No | `CONTANTI`, `CARTA`, `APP`, `ALTRO`, `NON_SPECIFICATO`, oppure NULL |
-| `distributore` | str \| None | No | Massimo 150 caratteri; può essere NULL |
-| `indirizzo` | str \| None | No | Massimo 255 caratteri; può essere NULL |
-| `identificativo_colonnina` | str \| None | No | Massimo 100 caratteri; può essere NULL |
-| `tipo_ricarica` | Literal \| None | No | `CASA`, `COLONNINA`, oppure NULL |
-| `note` | str \| None | No | Testo libero, oppure NULL |
-
-**Comportamento degli aggiornamenti:**
-
-- Deve essere specificato almeno un campo nella richiesta.
-- I campi omessi mantengono il valore attualmente memorizzato.
-- I campi facoltativi possono essere impostati esplicitamente a NULL.
-- I campi `veicolo_id`, `data_ora`, `tipo_alimentazione`, `importo_totale`, `chilometraggio` e `completamento` non possono essere impostati a NULL.
-- I valori numerici devono rispettare i vincoli di validazione indicati nella tabella.
-- `veicolo_id` e `tipo_alimentazione` sono modificabili.
-- `unita_misura` non è modificabile direttamente: viene derivata dall'alimentazione.
-- `created_by` rimane invariato e identifica l'autore originale del rifornimento.
-- `created_at` e `updated_at` non sono modificabili tramite questo schema.
-
-La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`. Per applicare le modifiche il service utilizza `model_dump(exclude_unset=True)`.
-
-Il validator `validate_update` verifica che almeno un campo sia stato specificato e impedisce che i sei campi obbligatori vengano impostati esplicitamente a NULL.
-
-#### RifornimentoResponse
-
-Schema utilizzato per restituire i dati di un rifornimento.
-
-| Campo | Tipo | Descrizione |
-|---|---|---|
-| `id_rifornimento` | int | Identificativo del rifornimento |
-| `veicolo_id` | int | Identificativo del veicolo |
-| `created_by` | int | Identificativo dell'utente che ha registrato l'operazione |
-| `data_ora` | datetime | Data e ora dell'operazione |
-| `tipo_alimentazione` | int | Identificativo dell'alimentazione |
-| `importo_totale` | Decimal | Importo effettivamente pagato |
-| `quantita` | Decimal \| None | Quantità acquistata o erogata |
-| `unita_misura` | str \| None | Unità di misura |
-| `prezzo_unitario` | Decimal \| None | Prezzo per unità |
-| `chilometraggio` | int | Chilometraggio del veicolo |
-| `km_ultimo_rifornimento` | Decimal \| None | Chilometraggio del precedente rifornimento |
-| `completamento` | str | Stato di completamento |
-| `metodo_pagamento` | str \| None | Metodo di pagamento |
-| `distributore` | str \| None | Distributore o operatore |
-| `indirizzo` | str \| None | Indirizzo del luogo dell'operazione |
-| `identificativo_colonnina` | str \| None | Identificativo della colonnina |
-| `tipo_ricarica` | str \| None | Tipologia di ricarica |
-| `note` | str \| None | Annotazioni aggiuntive |
-| `created_at` | datetime | Data e ora di creazione del record |
-| `updated_at` | datetime | Data e ora dell'ultimo aggiornamento |
-
-Lo schema utilizza `ConfigDict(from_attributes=True)` per consentire la conversione diretta dagli oggetti ORM SQLAlchemy.
-
-I campi `completamento`, `metodo_pagamento` e `tipo_ricarica` sono dichiarati come stringhe e non utilizzano `Literal` nello schema di risposta. La coerenza dei valori restituiti viene garantita dai vincoli del modello e dalle regole applicative.
-
-#### Regole applicative del service
-
-File: `app/services/rifornimento_service.py`
-
-Il service gestisce le operazioni sui rifornimenti e applica i controlli di accesso, coerenza dei dati e autorizzazione.
-
-**Controllo degli accessi**
-
-- Il proprietario può accedere ai rifornimenti del proprio veicolo.
-- Il collaboratore può accedere ai rifornimenti soltanto quando la condivisione è nello stato `ATTIVA`.
-- Un veicolo inesistente o non accessibile restituisce HTTP 404.
-- Un utente non può modificare i rifornimenti creati da altri collaboratori.
-- Soltanto il proprietario può eliminare i rifornimenti.
-
-**Controllo dell'alimentazione**
-
-L'alimentazione deve esistere ed essere associata al veicolo interessato.
-
-Se l'alimentazione non esiste viene restituito HTTP 404. Se esiste ma non è associata al veicolo viene restituito HTTP 400.
-
-**Regole per le alimentazioni**
-
-- Le alimentazioni non elettriche richiedono obbligatoriamente la quantità.
-- Le alimentazioni elettriche possono essere registrate senza quantità.
-- Il tipo di ricarica è ammesso soltanto per le alimentazioni elettriche.
-- Il tipo di ricarica può essere NULL anche per un'alimentazione elettrica.
-- L'unità di misura viene ricavata dall'alimentazione associata.
-
-**Calcoli economici**
-
-Durante la creazione, se viene specificata la quantità, il prezzo unitario viene calcolato automaticamente a partire dall'importo totale e dalla quantità.
-
-Durante la modifica:
-
-| Campi modificati insieme | Operazione |
+| Entità | Schemi implementati |
 |---|---|
-| `importo_totale` e `quantita` | Ricalcolo del prezzo unitario |
-| `prezzo_unitario` e `quantita` | Ricalcolo dell'importo totale |
-| Solo `importo_totale` | Nessun ricalcolo automatico |
-| Solo `quantita` | Nessun ricalcolo automatico |
-| Solo `prezzo_unitario` | Nessun ricalcolo automatico |
-
-Gli arrotondamenti utilizzano `ROUND_HALF_UP`:
-- Prezzo unitario: 4 cifre decimali.
-- Importo totale: 2 cifre decimali.
-
-La quantità pari a zero non permette di effettuare i calcoli economici.
-
-**Spostamento tra veicoli**
-
-È possibile modificare il `veicolo_id` di un rifornimento.
-
-Il service verifica che:
-- L'utente abbia accesso al veicolo di destinazione.
-- L'alimentazione del rifornimento sia associata al veicolo di destinazione.
-- L'unità di misura venga aggiornata in base alla nuova alimentazione.
-
-**Gestione del tipo di ricarica**
-
-Se un rifornimento passa a un'alimentazione non elettrica, il precedente tipo di ricarica viene eliminato automaticamente, purché non venga inviato esplicitamente un nuovo valore non nullo.
-
-**Gestione delle transazioni**
-
-Le operazioni di creazione, modifica ed eliminazione utilizzano commit e rollback per gestire le transazioni del database.
-
-### 7.7 Categoria di spesa
-
-File: `app/schemas/categoria_spesa.py`
-
-Le categorie possono essere predefinite dal sistema oppure personalizzate dagli utenti.
-
-#### CategoriaSpesaCreate
-
-Schema utilizzato per creare una categoria o una sottocategoria.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `nome` | str | Sì | Da 1 a 200 caratteri |
-| `descrizione` | str \| None | No | Testo facoltativo |
-| `categoria_padre_id` | int \| None | No | Identificativo positivo della categoria padre |
-
-`utente_id` non viene ricevuto dal client. Il backend lo determina in base all'utente autenticato.
-
-- `categoria_padre_id = NULL`: categoria principale.
-- `categoria_padre_id` valorizzato: sottocategoria.
-
-#### CategoriaSpesaResponse
-
-Schema utilizzato per restituire i dati di una categoria.
-
-| Campo | Tipo | Descrizione |
-|---|---|---|
-| `id_categoria` | int | Identificativo della categoria |
-| `utente_id` | int \| None | Proprietario della categoria; NULL per le categorie predefinite |
-| `categoria_padre_id` | int \| None | Identificativo della categoria padre |
-| `nome` | str | Nome della categoria |
-| `descrizione` | str \| None | Descrizione facoltativa |
-
-Lo schema utilizza `ConfigDict(from_attributes=True)`.
-
-#### Regole di gestione delle categorie
-
-Le categorie predefinite appartengono al sistema e hanno `utente_id = NULL`. Le categorie personalizzate appartengono all'utente che le crea.
-
-Le regole implementate nel service consentono:
-
-- La creazione di categorie principali personalizzate.
-- La creazione di sottocategorie sotto categorie predefinite.
-- La creazione di sottocategorie sotto categorie personalizzate appartenenti allo stesso utente.
-
-Non è consentito creare sottocategorie sotto categorie personalizzate appartenenti ad altri utenti.
-
-Il service verifica inoltre:
-
-- L'esistenza della categoria padre.
-- La proprietà della categoria padre.
-- Il rispetto della gerarchia massima di due livelli.
-- L'unicità del nome nell'ambito dello stesso utente e della stessa categoria padre.
-- La coerenza dei dati prima del salvataggio.
-
-Il vincolo UNIQUE del database è definito sui campi `utente_id`, `categoria_padre_id` e `nome`. Poiché MariaDB consente più valori NULL all'interno di un vincolo UNIQUE composto, il service esegue anche i controlli applicativi necessari per i casi interessati.
-
-Il confronto dei nomi è configurato per essere case-insensitive e accent-sensitive. Il service gestisce inoltre la rimozione degli spazi esterni dal nome prima del salvataggio.
-
-**Stato dell'implementazione:** schema, repository, service, router REST e test implementati.
-
-#### Endpoint REST
-
-Router: `app/api/routers/categorie_spesa.py`
-
-| Metodo | Endpoint | Descrizione | Risposta |
-|---|---|---|---|
-| GET | `/api/categorie-spesa` | Restituisce le categorie predefinite e quelle personali dell'utente autenticato | `200 OK` |
-| POST | `/api/categorie-spesa` | Crea una nuova categoria o sottocategoria personale | `201 Created` |
-
-**Autorizzazione:**
-
-- Entrambi gli endpoint richiedono autenticazione tramite Bearer Token.
-- Le categorie predefinite sono consultabili da tutti gli utenti autenticati.
-- Ogni utente visualizza le proprie categorie personali, non quelle degli altri utenti.
-- Le nuove categorie vengono associate automaticamente all'utente autenticato.
-- Non è possibile creare sottocategorie di categorie personali appartenenti ad altri utenti.
-- La gerarchia è limitata a due livelli.
-
-### 7.8 Spesa
-
-File: `app/schemas/spesa.py`
-
-#### SpesaCreate
-
-Schema utilizzato per la creazione di una nuova spesa.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `categoria_id` | int | Sì | Identificativo maggiore di 0 |
-| `importo` | Decimal | Sì | Valore ≥ 0, massimo 12 cifre totali e 2 decimali |
-| `data_spesa` | date | Sì | Data della spesa |
-| `descrizione` | str \| None | No | Testo facoltativo |
-
-`veicolo_id` e `utente_id` non vengono ricevuti dal client. Sono determinati dal backend in base al veicolo della richiesta e all'utente autenticato.
-
-#### SpesaUpdate
-
-Schema utilizzato per validare i dati di aggiornamento di una spesa tramite PATCH.
-
-| Campo | Tipo | Obbligatorio | Vincoli |
-|---|---|---|---|
-| `categoria_id` | int \| None | No | Maggiore di 0; non può essere NULL se inviato |
-| `importo` | Decimal \| None | No | Valore ≥ 0, massimo 12 cifre totali e 2 decimali; non può essere NULL se inviato |
-| `data_spesa` | date \| None | No | Non può essere NULL se inviata |
-| `descrizione` | str \| None | No | Testo facoltativo; può essere NULL |
-
-**Comportamento degli aggiornamenti:**
-
-- Deve essere specificato almeno un campo da modificare.
-- I campi omessi mantengono il valore attualmente memorizzato.
-- `categoria_id`, `importo` e `data_spesa` non possono essere impostati a NULL.
-- `descrizione` può essere impostata a NULL.
-- `categoria_id` deve essere positivo.
-- `importo` deve essere non negativo e rispettare la precisione `Numeric(12,2)`.
-
-La distinzione tra campi omessi e campi esplicitamente impostati a NULL viene gestita attraverso `model_fields_set`. Per applicare le modifiche il service utilizza `model_dump(exclude_unset=True)`.
-
-#### SpesaResponse
-
-Schema utilizzato per restituire i dati di una spesa.
-
-| Campo | Tipo | Descrizione |
-|---|---|---|
-| `id_spesa` | int | Identificativo della spesa |
-| `veicolo_id` | int | Identificativo del veicolo |
-| `utente_id` | int | Identificativo dell'utente che ha inserito la spesa |
-| `categoria_id` | int | Identificativo della categoria |
-| `importo` | Decimal | Importo della spesa |
-| `data_spesa` | date | Data della spesa |
-| `descrizione` | str \| None | Descrizione facoltativa |
-
-Lo schema utilizza `ConfigDict(from_attributes=True)`.
-
-#### Regole di autorizzazione
-
-| Operazione | Proprietario | Collaboratore |
-|---|---|---|
-| Visualizzare | Tutte le spese del veicolo | Tutte le spese del veicolo |
-| Creare | Sì | Sì |
-| Modificare | Tutte le spese del veicolo | Solo le proprie |
-| Eliminare | Tutte le spese del veicolo | Solo le proprie |
-
-Il proprietario può modificare ed eliminare qualsiasi spesa associata al proprio veicolo, indipendentemente dall'utente che l'ha inserita.
-
-Il collaboratore può modificare tutti i campi e cancellare esclusivamente le spese da lui inserite. Non sono previste limitazioni particolari sui campi modificabili, compresa la categoria.
-
-#### Controlli applicativi implementati nel service
-
-Il service verifica:
-
-- Che il veicolo esista e che l'utente abbia accesso.
-- Che `veicolo_id` e `utente_id` siano assegnati dal backend durante la creazione.
-- Che la categoria selezionata esista.
-- Che la categoria sia predefinita oppure personalizzata e appartenente all'utente.
-- Che non venga utilizzata una categoria personalizzata appartenente a un altro utente.
-- Che la categoria sia valida anche quando viene modificata.
-- Che il proprietario possa modificare ed eliminare tutte le spese del proprio veicolo.
-- Che il collaboratore possa modificare ed eliminare esclusivamente le spese inserite personalmente.
-
-Le operazioni di creazione, modifica ed eliminazione vengono gestite attraverso transazioni. In caso di errore il service esegue il rollback.
-
-#### Endpoint REST
-
-Router: `app/api/routers/spese.py`
-
-| Metodo | Endpoint | Descrizione | Risposta |
-|---|---|---|---|
-| GET | `/api/veicoli/{veicolo_id}/spese` | Restituisce tutte le spese associate al veicolo | `200 OK` |
-| POST | `/api/veicoli/{veicolo_id}/spese` | Registra una nuova spesa per il veicolo | `201 Created` |
-| PATCH | `/api/veicoli/{veicolo_id}/spese/{spesa_id}` | Modifica una spesa esistente | `200 OK` |
-| DELETE | `/api/veicoli/{veicolo_id}/spese/{spesa_id}` | Elimina una spesa | `204 No Content` |
-
-**Autorizzazione:**
-
-Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
-
-- Il proprietario del veicolo può visualizzare, creare, modificare ed eliminare tutte le spese.
-- Il collaboratore può visualizzare tutte le spese e crearne di nuove.
-- Il collaboratore può modificare ed eliminare esclusivamente le proprie spese.
-- Un utente senza accesso al veicolo non può consultare o modificare le relative spese.
-- Le categorie predefinite e quelle personali dell'utente possono essere utilizzate per registrare una spesa, nel rispetto delle regole di accesso alle categorie.
-
-## 8. Stato degli schemi, repository, service ed endpoint
-
-Gli schemi Pydantic attualmente realizzati sono:
-
-| Entità | Schema di creazione | Schema di modifica | Schema di risposta |
-|---|---|---|---|
-| Utente | `UtenteCreate` | Non previsto attualmente | `UtenteResponse` |
-| Autenticazione | `LoginRequest`, `RefreshRequest` | Non previsto | `TokenResponse` |
-| Veicolo | `VeicoloCreate` | `VeicoloUpdate` | `VeicoloResponse` |
-| Alimentazione | `AlimentazioneCreate` | Non previsto attualmente | `AlimentazioneResponse` |
-| Condivisione | `CondivisioneCreate` | Operazioni specifiche | `CondivisioneResponse` |
-| Rifornimento | `RifornimentoCreate` | `RifornimentoUpdate` | `RifornimentoResponse` |
-| Categoria di spesa | `CategoriaSpesaCreate` | Non previsto attualmente | `CategoriaSpesaResponse` |
-| Spesa | `SpesaCreate` | `SpesaUpdate` | `SpesaResponse` |
-
-Gli schemi sono stati creati e sottoposti a verifiche di validazione.
-
-Lo stato attuale dei livelli applicativi è il seguente:
-
-| Entità | Schemi | Repository | Service | Endpoint REST |
-|---|---|---|---|---|
-| Utente e autenticazione | Implementati | Accesso tramite SQLAlchemy nel service | Implementato e testato | Implementati |
-| Veicolo | Implementati | Da implementare | Da implementare | Da implementare |
-| Alimentazione | Implementati | Da implementare | Da implementare | Da implementare |
-| Condivisione | Implementati | Modello ORM disponibile | Da implementare | Da implementare |
-| Rifornimento | Implementati | Implementato | Implementato e testato | Implementati |
-| Categoria di spesa | Implementati | Implementato | Implementato e testato | Implementati e testati |
-| Spesa | Implementati | Implementato | Implementato e testato | Implementati e testati |
-
-Sono inoltre presenti gli endpoint di controllo:
+| Utente | `UtenteCreate`, `UtenteResponse` |
+| Autenticazione | `LoginRequest`, `RefreshRequest`, `TokenResponse` |
+| Veicolo | `VeicoloCreate`, `VeicoloUpdate`, `VeicoloResponse` |
+| Alimentazione | `AlimentazioneCreate`, `AlimentazioneResponse` |
+| Condivisione | `CondivisioneCreate`, `CondivisioneResponse` |
+| Rifornimento | `RifornimentoCreate`, `RifornimentoUpdate`, `RifornimentoResponse` |
+| Categoria di spesa | `CategoriaSpesaCreate`, `CategoriaSpesaResponse` |
+| Spesa | `SpesaCreate`, `SpesaUpdate`, `SpesaResponse` |
+
+Le alimentazioni e le condivisioni dispongono di schemi, ma i rispettivi endpoint di gestione non sono ancora implementati.
+
+Gli schemi di manutenzione e promemoria non sono inclusi tra quelli attualmente implementati.
+
+## 12. Stato dell'implementazione
+
+| Modulo | Schemi | Repository | Service | Router/API | Test |
+|---|---|---|---|---|---|
+| Utente e autenticazione | Implementati | Accesso SQLAlchemy nel service | Implementato | Implementati | Implementati |
+| Veicoli | Implementati | Implementato | Implementato | Implementati | Implementati |
+| Alimentazioni | Implementati | Funzioni repository disponibili per il modulo Veicoli | Verifica nel service Veicoli | Endpoint autonomi non implementati | Verifiche nel modulo Veicoli |
+| Condivisioni | Implementati | Modello ORM disponibile | Gestione completa non implementata | Non implementati | Non completati |
+| Rifornimenti | Implementati | Implementato | Implementato | Implementati | Implementati |
+| Categorie di spesa | Implementati | Implementato | Implementato | Implementati | Implementati |
+| Spese | Implementati | Implementato | Implementato | Implementati | Implementati |
+| Manutenzioni | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
+| Promemoria | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
+| Statistiche | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
+| Sincronizzazione | Da progettare | Da progettare | Da progettare | Da progettare | Da progettare |
+
+### 12.1 Elenco degli endpoint implementati
+
+**Health**
 
 - `GET /health`
 - `GET /health/database`
 
-Gli endpoint di autenticazione attualmente disponibili sono:
+**Autenticazione**
 
 - `POST /api/auth/register`
 - `POST /api/auth/login`
@@ -1276,42 +777,49 @@ Gli endpoint di autenticazione attualmente disponibili sono:
 - `POST /api/auth/logout`
 - `GET /api/auth/me`
 
-Gli endpoint per i rifornimenti attualmente disponibili sono:
+**Veicoli**
+
+- `GET /api/veicoli`
+- `GET /api/veicoli/{veicolo_id}`
+- `POST /api/veicoli`
+- `PATCH /api/veicoli/{veicolo_id}`
+- `DELETE /api/veicoli/{veicolo_id}`
+
+**Rifornimenti**
 
 - `GET /api/veicoli/{veicolo_id}/rifornimenti`
 - `POST /api/veicoli/{veicolo_id}/rifornimenti`
 - `PATCH /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 - `DELETE /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 
-Gli endpoint per le categorie di spesa attualmente disponibili sono:
+**Categorie di spesa**
 
 - `GET /api/categorie-spesa`
 - `POST /api/categorie-spesa`
 
-Gli endpoint per le spese attualmente disponibili sono:
+**Spese**
 
 - `GET /api/veicoli/{veicolo_id}/spese`
 - `POST /api/veicoli/{veicolo_id}/spese`
 - `PATCH /api/veicoli/{veicolo_id}/spese/{spesa_id}`
 - `DELETE /api/veicoli/{veicolo_id}/spese/{spesa_id}`
 
+### 12.2 Attività successive
+
 Devono ancora essere progettati e realizzati:
 
-- Gli endpoint CRUD per i veicoli.
-- Gli endpoint per la consultazione delle alimentazioni.
 - Gli endpoint per la gestione degli inviti e delle condivisioni.
 - Gli endpoint per la gestione delle manutenzioni.
 - Gli endpoint per la gestione dei promemoria.
 - Gli endpoint per la consultazione delle statistiche.
 - Gli endpoint necessari alla sincronizzazione dei dati con l'applicazione Android.
+- Eventuali endpoint autonomi per la consultazione delle tipologie di alimentazione.
 
-La progettazione degli schemi e l'implementazione dei relativi service non implicano che le funzionalità siano già accessibili attraverso richieste HTTP.
+La presenza di modelli o schemi Pydantic non implica che una funzionalità sia già accessibile tramite API REST.
 
-Gli endpoint futuri dovranno integrare i service, le dipendenze per il database e i controlli di autenticazione e autorizzazione.
+## 13. Sicurezza
 
-## 9. Documentazione e sicurezza
-
-Le richieste agli endpoint protetti devono essere autenticate mediante access token Bearer.
+Le richieste protette devono utilizzare access token Bearer.
 
 Il backend deve mantenere riservati:
 
@@ -1322,17 +830,16 @@ Il backend deve mantenere riservati:
 
 Le password vengono memorizzate mediante hash Argon2. I refresh token vengono memorizzati mediante hash SHA-256.
 
-Le variabili di configurazione contenenti segreti e credenziali devono essere conservate in file non versionati e non devono essere incluse nel repository pubblico.
+Le variabili contenenti credenziali e segreti devono essere conservate in file non versionati e non devono essere incluse nel repository pubblico.
 
-In ambiente di produzione l'API dovrà essere esposta tramite HTTPS.
+In produzione l'API deve essere esposta tramite HTTPS.
 
-## 10. Aggiornamento del documento
+## 14. Aggiornamento del documento
 
 La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modificati o rimossi:
 
-- Endpoint.
-- Metodi HTTP.
-- Parametri di richiesta.
+- Endpoint e metodi HTTP.
+- Parametri delle richieste.
 - Schemi Pydantic.
 - Repository e service.
 - Formati delle risposte.
@@ -1342,8 +849,6 @@ La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modifi
 - Comportamenti relativi alle transazioni e alla gestione degli errori.
 - Meccanismi di autenticazione e gestione delle sessioni.
 
-La documentazione degli endpoint deve rimanere coerente con il codice effettivamente implementato.
-
 Gli elementi ancora in fase di progettazione devono essere identificati come tali e non descritti come funzionalità già disponibili.
 
-**Stato del documento:** aggiornato – 19 dicembre 2026.
+**Stato del documento:** aggiornato al 20 dicembre 2026.
