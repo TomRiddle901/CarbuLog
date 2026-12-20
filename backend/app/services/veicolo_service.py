@@ -101,7 +101,7 @@ def get_veicoli(db: Session, utente_id: int) -> list[VeicoloResponse]:
         for veicolo in veicoli
     ]
 
-def get_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
+def get_veicolo(db: Session, veicolo_id: int, utente_id: int) -> VeicoloResponse:
     veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
     return costruisci_veicolo_response(db, veicolo)
