@@ -27,7 +27,7 @@ class VeicoloUpdate(BaseModel):
     alimentazioni: list[int] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
-    def vaidate_update(self):
+    def validate_update(self):
         if not self.model_fields_set:
             raise ValueError("Deve essere specificato almeno un campo")
 
