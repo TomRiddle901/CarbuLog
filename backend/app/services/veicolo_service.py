@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 from app.models.condivisione import Condivisione
 from app.models.veicolo import Veicolo
 from app.repositories import veicolo_repository
-from app.schemas.veicolo import VeicoloCreate, VeicoloUpdate
+from app.schemas.veicolo import VeicoloCreate, VeicoloUpdate, VeicoloResponse
+from app.schemas.alimentazione import AlimentazioneResponse
 
 def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Veicolo:
     veicolo = veicolo_repository.get_by_id(db, veicolo_id)
@@ -73,6 +74,24 @@ def normalizza_dati_veicolo(dati: dict) -> dict:
         dati["targa"] = dati["targa"].strip() or None
 
     return dati
+
+def costruisci_veicolo_response(db: Session, veicolo: Veicolo) -> VeicoloResponse:
+    alimentazioni = veicolo_repository.get_alimentazioni_by_veicolo(db, veicolo.id_veicolo)
+
+    return VeicoloResponse(
+        id_veicolo=veicolo.id_veicolo,
+        nome_personalizzato=veicolo.nome_personalizzato,
+        marca=veicolo.marca,
+        modello=veicolo.modello,
+        targa=veicolo.targa,
+        anno=veicolo.anno,
+        chilometraggio=veicolo.chilometraggio,
+        data_creazione=veicolo.data_creazione,
+        alimentazioni=[
+            AlimentazioneResponse.model_validate(alimentazione)
+            for alimentazione in alimentazioni
+        ]
+    )
 
 def get_veicoli(db: Session, utente_id: int) -> list[Veicolo]:
     return veicolo_repository.get_accessibili(db, utente_id)
