@@ -67,5 +67,5 @@ def elimina_veicolo(
         utente: Utente = Depends(get_current_user)
 ):
     veicolo_service.elimina_veicolo(db, veicolo_id, utente.id_utente)
-    
+
     return Response(status_code=status.HTTP_204_NO_CONTENT)
