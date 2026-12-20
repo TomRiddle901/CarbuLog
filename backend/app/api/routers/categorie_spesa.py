@@ -11,7 +11,7 @@ from app.schemas.categoria_spesa import (
 from app.services import categoria_spesa_service
 
 router = APIRouter(
-    prefix="/api/categoria-spesa",
+    prefix="/api/categorie-spesa",
     tags=["Categorie di spesa"]
 )
 
