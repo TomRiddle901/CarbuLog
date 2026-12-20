@@ -148,7 +148,8 @@ def modifica_veicolo(db: Session, veicolo_id: int, utente_id: int, dati: Veicolo
         verifica_alimentazioni(db, alimentazione_ids)
 
     try:
-        veicolo_repository.update(db, veicolo, dati_modifica)
+        if dati_modifica:
+            veicolo_repository.update(db, veicolo, dati_modifica)
 
         if alimentazione_ids is not None:
             veicolo_repository.set_alimentazioni(db, veicolo_id, alimentazione_ids)
