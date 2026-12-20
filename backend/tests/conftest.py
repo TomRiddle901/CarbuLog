@@ -1,3 +1,8 @@
+import os
+
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+os.environ.setdefault("JWT_SECRET", "chiave-segreta-esclusivamente-per-i-test")
+
 import pytest
 
 from sqlalchemy import create_engine, event
