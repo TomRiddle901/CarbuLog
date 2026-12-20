@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.alimentazione import AlimentazioneResponse
+
 class VeicoloCreate(BaseModel):
     nome_personalizzato: str = Field(min_length=1, max_length=100)
     marca: str = Field(min_length=1, max_length=100)
@@ -53,3 +55,4 @@ class VeicoloResponse(BaseModel):
     anno: int | None
     chilometraggio: int | None
     data_creazione: datetime
+    alimentazioni: list[AlimentazioneResponse]
