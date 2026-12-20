@@ -1,4 +1,3 @@
-
 from app.core.security import create_access_token
 from app.models.utente import Utente
 from app.models.categoria_spesa import CategoriaSpesa
@@ -59,7 +58,7 @@ def test_creazione_categoria_senza_autenticazione(client):
 # --------------------------------------------------
 
 def test_utente_visualizza_categorie_predefinite_e_proprie(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
     altro_utente = crea_utente(db, "altro@example.com")
 
     categoria_predefinita = crea_categoria(
@@ -98,7 +97,7 @@ def test_utente_visualizza_categorie_predefinite_e_proprie(client, db):
 
 
 def test_utente_senza_categorie_visualizza_lista_vuota(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     response = client.get(
         "/api/categorie-spesa",
@@ -114,7 +113,7 @@ def test_utente_senza_categorie_visualizza_lista_vuota(client, db):
 # --------------------------------------------------
 
 def test_utente_crea_categoria_personale(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     response = client.post(
         "/api/categorie-spesa",
@@ -136,7 +135,7 @@ def test_utente_crea_categoria_personale(client, db):
 
 
 def test_utente_crea_categoria_senza_descrizione(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     response = client.post(
         "/api/categorie-spesa",
@@ -149,7 +148,7 @@ def test_utente_crea_categoria_senza_descrizione(client, db):
 
 
 def test_utente_crea_sottocategoria_di_categoria_predefinita(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
     categoria_padre = crea_categoria(db, "Manutenzione")
 
     response = client.post(
@@ -171,7 +170,7 @@ def test_utente_crea_sottocategoria_di_categoria_predefinita(client, db):
 
 
 def test_utente_crea_sottocategoria_di_categoria_personale(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     categoria_padre = crea_categoria(
         db,
@@ -197,7 +196,7 @@ def test_utente_crea_sottocategoria_di_categoria_personale(client, db):
 # --------------------------------------------------
 
 def test_creazione_categoria_con_genitore_inesistente(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     response = client.post(
         "/api/categorie-spesa",
@@ -212,7 +211,7 @@ def test_creazione_categoria_con_genitore_inesistente(client, db):
 
 
 def test_utente_non_crea_sottocategoria_di_categoria_altrui(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
     altro_utente = crea_utente(db, "altro@example.com")
 
     categoria_altrui = crea_categoria(
@@ -234,7 +233,7 @@ def test_utente_non_crea_sottocategoria_di_categoria_altrui(client, db):
 
 
 def test_utente_non_crea_sottocategoria_di_terzo_livello(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     categoria_padre = crea_categoria(
         db,
@@ -266,7 +265,7 @@ def test_utente_non_crea_sottocategoria_di_terzo_livello(client, db):
 # --------------------------------------------------
 
 def test_utente_non_crea_categoria_duplicata(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     crea_categoria(
         db,
@@ -284,7 +283,7 @@ def test_utente_non_crea_categoria_duplicata(client, db):
 
 
 def test_utente_non_crea_sottocategoria_duplicata(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     categoria_padre = crea_categoria(
         db,
@@ -312,7 +311,7 @@ def test_utente_non_crea_sottocategoria_duplicata(client, db):
 
 
 def test_utente_puo_creare_stesso_nome_sotto_genitori_diversi(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     primo_padre = crea_categoria(
         db,
@@ -349,7 +348,7 @@ def test_utente_puo_creare_stesso_nome_sotto_genitori_diversi(client, db):
 
 
 def test_creazione_categoria_con_nome_vuoto(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     response = client.post(
         "/api/categorie-spesa",
@@ -361,7 +360,7 @@ def test_creazione_categoria_con_nome_vuoto(client, db):
 
 
 def test_creazione_categoria_con_nome_solo_spazi(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     response = client.post(
         "/api/categorie-spesa",
@@ -373,7 +372,7 @@ def test_creazione_categoria_con_nome_solo_spazi(client, db):
 
 
 def test_creazione_categoria_senza_nome(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     response = client.post(
         "/api/categorie-spesa",
@@ -385,7 +384,7 @@ def test_creazione_categoria_senza_nome(client, db):
 
 
 def test_creazione_categoria_con_nome_troppo_lungo(client, db):
-    utente = crea_utente()
+    utente = crea_utente(db)
 
     response = client.post(
         "/api/categorie-spesa",

@@ -1,4 +1,3 @@
-
 from datetime import date
 from decimal import Decimal
 
@@ -86,7 +85,7 @@ def headers(utente):
 
 
 def crea_dati_base(db):
-    proprietario = crea_utente()
+    proprietario = crea_utente(db)
     veicolo = crea_veicolo(db, proprietario)
     categoria = crea_categoria(db)
 
