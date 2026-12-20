@@ -1,10 +1,10 @@
 # Modello dei dati – CarbuLog
 
 **Percorso:** `backend/docs/database/data-model.md`  
-**Stato:** modello dati definito, modelli ORM implementati e verificati, migrazione iniziale generata e applicata. Schema MariaDB verificato tramite ispezione delle dieci tabelle e confronto Alembic (`No new upgrade operations detected`).
-**Database previsto:** MariaDB  
+**Database:** MariaDB 11.4  
 **ORM:** SQLAlchemy 2  
-**Gestione delle migrazioni:** Alembic
+**Gestione delle migrazioni:** Alembic  
+**Stato:** modelli ORM implementati; migrazioni generate e applicate; schema MariaDB verificato.
 
 ---
 
@@ -16,37 +16,35 @@ Il modello definisce le entità principali, i relativi attributi, le relazioni t
 
 Il database è progettato per gestire:
 
-- Gli account degli utenti.
-- I veicoli registrati dagli utenti.
-- La condivisione dei veicoli con altri utenti.
-- I diversi tipi di alimentazione dei veicoli.
-- I rifornimenti e le ricariche.
-- Le spese relative ai veicoli.
-- Le categorie delle spese.
-- Gli interventi di manutenzione.
-- I promemoria.
+- Account degli utenti.
+- Veicoli registrati dagli utenti.
+- Condivisione dei veicoli.
+- Tipologie di alimentazione.
+- Rifornimenti e ricariche elettriche.
+- Spese e relative categorie.
+- Interventi di manutenzione.
+- Promemoria.
+- Sessioni di autenticazione.
 
-L'applicazione Android non comunica direttamente con MariaDB. Tutte le operazioni sul database vengono gestite dal backend attraverso API REST.
+L'applicazione Android non comunica direttamente con MariaDB. Tutte le operazioni vengono gestite dal backend attraverso API REST.
 
 ## 2. Entità del database
 
 ### 2.1 UTENTE
 
-Contiene le informazioni degli utenti registrati a CarbuLog.
+Contiene le informazioni degli utenti registrati.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_utente | INT | PK | Identificativo univoco dell'utente |
-| nome | VARCHAR | NOT NULL | Nome dell'utente |
-| email | VARCHAR | UNIQUE, NOT NULL | Indirizzo email |
-| password_hash | VARCHAR | NOT NULL | Hash della password |
-| data_creazione | DATETIME | NOT NULL | Data di creazione dell'account |
+| `id_utente` | INT | PK | Identificativo univoco |
+| `nome` | VARCHAR(100) | NOT NULL | Nome dell'utente |
+| `email` | VARCHAR | UNIQUE, NOT NULL | Indirizzo email |
+| `password_hash` | VARCHAR | NOT NULL | Hash della password |
+| `data_creazione` | DATETIME | NOT NULL | Data di creazione dell'account |
 
-La password non viene mai memorizzata in chiaro. Nel database viene conservato esclusivamente il relativo hash, generato utilizzando un algoritmo sicuro.
+La password non viene memorizzata in chiaro. Il backend conserva esclusivamente il relativo hash generato mediante Argon2.
 
 L'indirizzo email deve essere univoco.
-
-Il campo `data_creazione` viene valorizzato automaticamente dal database mediante un valore predefinito temporale (`CURRENT_TIMESTAMP`).
 
 ### 2.2 VEICOLO
 
@@ -54,180 +52,133 @@ Contiene i dati dei veicoli registrati dagli utenti.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_veicolo | INT | PK | Identificativo univoco del veicolo |
-| proprietario_id | INT | FK, NOT NULL | Utente proprietario |
-| nome_personalizzato | VARCHAR | NOT NULL | Nome assegnato al veicolo |
-| marca | VARCHAR | NOT NULL | Marca del veicolo |
-| modello | VARCHAR | NOT NULL | Modello del veicolo |
-| targa | VARCHAR | NULL | Targa del veicolo |
-| anno | INT | NULL | Anno di immatricolazione |
-| chilometraggio | INT | NULL | Chilometraggio attuale |
-| data_creazione | DATETIME | NOT NULL | Data di registrazione del veicolo |
+| `id_veicolo` | INT | PK | Identificativo del veicolo |
+| `proprietario_id` | INT | FK, NOT NULL | Utente proprietario |
+| `nome_personalizzato` | VARCHAR(100) | NOT NULL | Nome assegnato al veicolo |
+| `marca` | VARCHAR(100) | NOT NULL | Marca |
+| `modello` | VARCHAR(100) | NOT NULL | Modello |
+| `targa` | VARCHAR(20) | NULL | Targa |
+| `anno` | INT | NULL | Anno di immatricolazione |
+| `chilometraggio` | INT | NULL | Chilometraggio attuale |
+| `data_creazione` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | Data di registrazione |
 
-Il proprietario viene identificato attraverso `proprietario_id`.
+Il proprietario viene identificato attraverso `proprietario_id`, che fa riferimento a `UTENTE`.
 
-Un veicolo deve avere un proprietario e almeno un tipo di alimentazione associato.
+I dati obbligatori del veicolo sono:
 
-I dati relativi a targa, anno e chilometraggio sono facoltativi.
+- Nome personalizzato.
+- Marca.
+- Modello.
+- Almeno una tipologia di alimentazione associata.
 
-Il proprietario non viene registrato nella tabella CONDIVISIONE: il suo ruolo deriva direttamente dalla relazione tra VEICOLO e UTENTE.
+Targa, anno e chilometraggio sono facoltativi.
 
-Il campo `data_creazione` viene valorizzato automaticamente dal database mediante un valore predefinito temporale (`CURRENT_TIMESTAMP`).
+Il proprietario non viene inserito nella tabella CONDIVISIONE: i suoi permessi derivano direttamente dalla relazione con VEICOLO.
+
+La relazione tra UTENTE e VEICOLO è uno-a-molti: un utente può possedere più veicoli, mentre ogni veicolo ha un solo proprietario.
 
 ### 2.3 CONDIVISIONE
 
-Gestisce la condivisione dei veicoli tra utenti diversi dal proprietario.
+Gestisce la condivisione dei veicoli con utenti diversi dal proprietario.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_condivisione | INT | PK | Identificativo della condivisione |
-| utente_id | INT | FK, NOT NULL | Utente che riceve la condivisione |
-| veicolo_id | INT | FK, NOT NULL | Veicolo condiviso |
-| ruolo | VARCHAR | NOT NULL, DEFAULT ORM 'COLLABORATORE' | Ruolo assegnato |
-| stato | VARCHAR | NOT NULL | Stato della condivisione |
-| data_invito | DATETIME | NOT NULL | Data e ora di invio dell'invito |
-| data_inizio | DATETIME | NULL | Data e ora di attivazione della collaborazione |
-| data_fine | DATETIME | NULL | Data e ora di revoca della collaborazione |
+| `id_condivisione` | INT | PK | Identificativo della condivisione |
+| `utente_id` | INT | FK, NOT NULL | Utente invitato |
+| `veicolo_id` | INT | FK, NOT NULL | Veicolo condiviso |
+| `ruolo` | VARCHAR | NOT NULL | Ruolo assegnato |
+| `stato` | VARCHAR | NOT NULL | Stato della condivisione |
+| `data_invito` | DATETIME | NOT NULL | Data di invio dell'invito |
+| `data_inizio` | DATETIME | NULL | Data di attivazione |
+| `data_fine` | DATETIME | NULL | Data di revoca |
 
 Il sistema prevede esclusivamente il ruolo:
 
 - `COLLABORATORE`
 
-Il valore del ruolo è inoltre controllato da un vincolo CHECK che ammette esclusivamente `COLLABORATORE`.
+Il ruolo è controllato dal vincolo CHECK `ck_condivisione_ruolo`.
 
-Il valore predefinito `COLLABORATORE` viene applicato da SQLAlchemy a livello applicativo e non costituisce un default definito direttamente nel database.
+Il valore predefinito `COLLABORATORE` viene applicato a livello ORM e non costituisce un default definito direttamente nel database.
 
-Il proprietario del veicolo non viene inserito tra i collaboratori, poiché dispone già dei permessi completi attraverso la proprietà del veicolo.
+La coppia `utente_id` e `veicolo_id` è soggetta al vincolo UNIQUE `uq_condivisione_utente_veicolo`.
 
-La coppia di attributi `utente_id` e `veicolo_id` è soggetta al vincolo UNIQUE composto `uq_condivisione_utente_veicolo`. Può quindi esistere al massimo una riga per la stessa coppia finché tale riga non viene eliminata, indipendentemente dallo stato della condivisione.
+Può quindi esistere al massimo una riga per la stessa coppia finché tale riga non viene eliminata, indipendentemente dallo stato.
 
-**Permessi del proprietario:**
+#### 2.3.1 Stati della condivisione
 
-- Visualizzare il veicolo, i rifornimenti e le statistiche.
-- Inserire, modificare ed eliminare qualsiasi rifornimento.
-- Modificare i dati del veicolo.
-- Eliminare il veicolo.
-- Invitare collaboratori.
-- Revocare le collaborazioni.
+Il campo `stato` ammette:
 
-**Permessi del collaboratore:**
-
-- Visualizzare il veicolo, i rifornimenti e le statistiche.
-- Inserire nuovi rifornimenti.
-- Modificare esclusivamente i propri rifornimenti.
-
-Il collaboratore non può eliminare rifornimenti, modificare i dati del veicolo, eliminare il veicolo, invitare altri utenti o revocare collaborazioni.
-
-I controlli dei permessi vengono applicati dal backend.
-
-La revoca di una collaborazione deve impedire immediatamente all'utente interessato di eseguire ulteriori operazioni sul veicolo condiviso.
-
-#### 2.3.1 Ciclo di vita della condivisione
-
-Il campo `stato` ammette esclusivamente i seguenti valori:
-
-- `IN_ATTESA`: l'invito è stato inviato dal proprietario, ma non è ancora stato accettato.
-- `ATTIVA`: l'utente ha accettato l'invito e dispone dell'accesso al veicolo secondo i permessi del ruolo COLLABORATORE.
-- `REVOCATA`: il proprietario ha revocato la collaborazione e l'accesso al veicolo è bloccato immediatamente.
+- `IN_ATTESA`: invito inviato ma non ancora accettato.
+- `ATTIVA`: collaborazione accettata.
+- `REVOCATA`: collaborazione revocata dal proprietario.
 
 Non sono previsti gli stati `RIFIUTATA` e `SCADUTA`.
 
-**Significato delle date**
+#### 2.3.2 Gestione delle date
 
-- `data_invito` registra il momento in cui il proprietario invia l'invito. È obbligatoria e non viene modificata in seguito all'accettazione.
-- `data_inizio` rappresenta il momento in cui la collaborazione diventa effettivamente attiva. È `NULL` finché l'invito è `IN_ATTESA`.
-- `data_fine` rappresenta il momento della revoca. È `NULL` negli stati `IN_ATTESA` e `ATTIVA`.
+- `data_invito` registra il momento di invio dell'invito. È obbligatoria e immutabile.
+- `data_inizio` viene valorizzata quando la collaborazione diventa attiva.
+- `data_fine` viene valorizzata quando la collaborazione viene revocata.
 
-**Transizioni previste**
+#### 2.3.3 Ciclo di vita
 
-- La creazione di un invito genera una riga con stato `IN_ATTESA`, valorizza `data_invito` e lascia `data_inizio` e `data_fine` a `NULL`.
-- L'accettazione dell'invito porta lo stato a `ATTIVA` e valorizza `data_inizio` con la data e l'ora dell'accettazione.
-- La revoca di una collaborazione attiva porta lo stato a `REVOCATA` e valorizza `data_fine` con la data e l'ora della revoca.
-- Una collaborazione `REVOCATA` può essere ripristinata soltanto entro 30 giorni dalla revoca, su iniziativa del proprietario.
+La creazione di un invito genera una riga con:
 
-**Annullamento degli inviti in attesa**
+- `stato = IN_ATTESA`.
+- `data_invito` valorizzata.
+- `data_inizio = NULL`.
+- `data_fine = NULL`.
 
-Il proprietario può annullare un invito ancora nello stato `IN_ATTESA`.
+L'accettazione dell'invito imposta:
 
-L'annullamento comporta l'eliminazione della relativa riga dalla tabella CONDIVISIONE.
+- `stato = ATTIVA`.
+- `data_inizio` alla data e ora dell'accettazione.
 
-Gli inviti `IN_ATTESA` scadono automaticamente dopo 30 giorni dalla data di invio, registrata in `data_invito`. Alla scadenza, la riga viene eliminata.
+La revoca imposta:
 
-Un invito annullato o scaduto non può più essere accettato.
+- `stato = REVOCATA`.
+- `data_fine` alla data e ora della revoca.
 
-Dopo l'eliminazione della riga, il proprietario può inviare un nuovo invito allo stesso utente per lo stesso veicolo. Il nuovo invito genera una nuova riga con una nuova `data_invito` e stato `IN_ATTESA`.
+Una collaborazione revocata può essere ripristinata entro 30 giorni. Il ripristino riutilizza la stessa riga, imposta nuovamente `stato = ATTIVA`, aggiorna `data_inizio` e azzera `data_fine`.
 
-**Periodo di ripristino di 30 giorni**
+Non viene conservato uno storico dei precedenti periodi di attivazione e revoca.
 
-Dalla data e ora della revoca decorre un periodo di 30 giorni durante il quale il proprietario può ripristinare la collaborazione.
+#### 2.3.4 Annullamento e scadenza degli inviti
 
-Il ripristino:
+Il proprietario può annullare un invito ancora in stato `IN_ATTESA`, eliminando la relativa riga.
 
-- Riutilizza la stessa riga della tabella CONDIVISIONE.
-- Non crea una nuova riga.
-- Imposta `stato` a `ATTIVA`.
-- Aggiorna `data_inizio` alla data e all'ora del ripristino.
-- Azzera `data_fine`, impostandola a `NULL`.
-- Conserva la `data_invito` originaria.
+Gli inviti in attesa scadono automaticamente dopo 30 giorni dalla data di invio. Alla scadenza la riga viene eliminata.
 
-Le date dei periodi precedenti non vengono conservate: non è previsto uno storico delle attivazioni e delle revoche.
+Anche le collaborazioni in stato `REVOCATA` vengono eliminate se non ripristinate entro 30 giorni dalla revoca.
 
-**Scadenza delle collaborazioni revocate**
+Dopo l'eliminazione della riga è possibile inviare un nuovo invito alla stessa coppia utente-veicolo.
 
-Se una collaborazione non viene ripristinata entro 30 giorni dalla revoca:
+La pulizia automatica delle righe scadute richiede un processo periodico del backend, la cui tecnologia deve ancora essere definita.
 
-- La riga corrispondente nella tabella CONDIVISIONE viene eliminata definitivamente.
-- L'eliminazione riguarda esclusivamente la relazione di condivisione.
-- Nessun dato relativo al veicolo viene eliminato.
+#### 2.3.5 Permessi
 
-**Pulizia automatica delle condivisioni**
+**Proprietario:**
 
-Il backend dovrà eseguire un processo periodico automatico che elimini:
+- Visualizza il veicolo e i relativi dati.
+- Inserisce, modifica ed elimina qualsiasi rifornimento.
+- Inserisce, modifica ed elimina le spese secondo le regole del modulo Spese.
+- Modifica i dati del veicolo.
+- Elimina il veicolo.
+- Gestisce le condivisioni.
 
-- Gli inviti `IN_ATTESA` inviati da oltre 30 giorni.
-- Le collaborazioni `REVOCATA` da oltre 30 giorni.
+**Collaboratore:**
 
-La tecnologia utilizzata per questo processo sarà definita in fase di implementazione.
+- Visualizza il veicolo, i rifornimenti, le spese e le statistiche disponibili.
+- Inserisce rifornimenti e spese.
+- Modifica esclusivamente i propri rifornimenti e le proprie spese.
+- Può eliminare esclusivamente le proprie spese.
+- Non può eliminare rifornimenti.
+- Non può modificare o eliminare il veicolo.
+- Non può gestire gli inviti e le condivisioni.
 
-**Nuovo invito dopo la scadenza o l'annullamento**
+I permessi relativi a manutenzioni e promemoria non sono ancora definiti e non vengono specificati in questo documento.
 
-Dopo l'eliminazione di una riga `IN_ATTESA` o `REVOCATA`, un eventuale nuovo invito alla stessa coppia utente-veicolo crea una nuova riga:
-
-- Viene assegnato il ruolo `COLLABORATORE`.
-- Lo stato iniziale è `IN_ATTESA`.
-- Viene registrata una nuova `data_invito`.
-- `data_inizio` e `data_fine` rimangono `NULL`.
-
-**Conservazione dei dati**
-
-L'annullamento, la scadenza o la revoca di una condivisione e la successiva eliminazione della relativa riga non comportano l'eliminazione dei dati registrati sul veicolo.
-
-Rimangono invariati:
-
-- I rifornimenti e le ricariche.
-- Le spese.
-- Gli interventi di manutenzione.
-- I promemoria.
-- Le statistiche del veicolo.
-
-I dati rimangono associati al veicolo e continuano a essere disponibili al proprietario e agli altri utenti che dispongono di un'autorizzazione valida.
-
-La cancellazione di una condivisione è distinta dalla cancellazione di un account utente. Quest'ultima richiede una gestione separata.
-
-**Vincoli relativi alle condivisioni**
-
-- Un utente non può essere contemporaneamente proprietario e collaboratore dello stesso veicolo.
-- Deve esistere al massimo una riga CONDIVISIONE per ogni coppia `utente_id` e `veicolo_id`, indipendentemente dallo stato.
-- Il ruolo deve essere esclusivamente `COLLABORATORE`.
-- Lo stato deve essere esclusivamente `IN_ATTESA`, `ATTIVA` o `REVOCATA`.
-- `data_invito` è obbligatoria.
-- `data_inizio` è `NULL` per gli inviti `IN_ATTESA` e viene valorizzata all'attivazione.
-- `data_fine` è valorizzata alla revoca e torna `NULL` in caso di ripristino.
-- Una collaborazione `REVOCATA` può essere ripristinata entro 30 giorni, riutilizzando la stessa riga.
-- Gli inviti `IN_ATTESA` possono essere annullati dal proprietario e scadono automaticamente dopo 30 giorni.
-- Le righe `IN_ATTESA` scadute e quelle `REVOCATA` da oltre 30 giorni vengono eliminate automaticamente.
-- Dopo l'eliminazione di una riga è possibile creare un nuovo invito per la stessa coppia utente-veicolo.
-- L'eliminazione della condivisione non deve comportare l'eliminazione dei dati del veicolo.
+I controlli di autorizzazione sono responsabilità del backend.
 
 ### 2.4 ALIMENTAZIONE
 
@@ -235,30 +186,34 @@ Contiene le tipologie di alimentazione supportate dall'applicazione.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_alimentazione | INT | PK | Identificativo dell'alimentazione |
-| nome | VARCHAR | UNIQUE, NOT NULL | Nome dell'alimentazione |
-| unita_predefinita | VARCHAR | NOT NULL | Unità di misura predefinita |
+| `id_alimentazione` | INT | PK | Identificativo |
+| `nome` | VARCHAR(50) | UNIQUE, NOT NULL | Nome dell'alimentazione |
+| `unita_predefinita` | VARCHAR(10) | NOT NULL | Unità di misura predefinita |
 
-Questa tabella permette di gestire differenti tipologie di alimentazione senza dover modificare la struttura del database per ogni nuova tipologia.
+Questa tabella permette di gestire differenti tipologie di alimentazione senza modificare la struttura del database.
 
-L'unità di misura predefinita viene utilizzata come riferimento per la quantità registrata nei rifornimenti.
+Il valore convenzionale `ELETTRICO` identifica l'alimentazione elettrica.
 
-Il valore `ELETTRICO` identifica convenzionalmente l'alimentazione elettrica. Questo valore viene utilizzato dal backend per distinguere le ricariche elettriche dai rifornimenti di carburante e applicare le relative regole di validazione.
+L'unità predefinita viene utilizzata come riferimento per la quantità registrata nei rifornimenti.
+
+Le tipologie sono gestite centralmente. Non è previsto, al momento, un endpoint per la loro creazione o modifica da parte degli utenti.
 
 ### 2.5 VEICOLO_ALIMENTAZIONE
 
-Tabella di collegamento che realizza la relazione molti-a-molti tra VEICOLO e ALIMENTAZIONE.
+Tabella associativa che realizza la relazione molti-a-molti tra VEICOLO e ALIMENTAZIONE.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| veicolo_id | INT | PK, FK | Identificativo del veicolo |
-| alimentazione_id | INT | PK, FK | Identificativo dell'alimentazione |
+| `veicolo_id` | INT | PK, FK | Identificativo del veicolo |
+| `alimentazione_id` | INT | PK, FK | Identificativo dell'alimentazione |
 
 La chiave primaria è composta da entrambi gli attributi.
 
-Questa struttura permette di associare più tipologie di alimentazione allo stesso veicolo.
+La tabella consente di associare più tipologie di alimentazione allo stesso veicolo e di utilizzare una stessa tipologia per più veicoli.
 
-Ogni veicolo deve avere almeno una tipologia di alimentazione associata. Questa condizione deve essere garantita dal backend, poiché la sola presenza della tabella di collegamento non assicura automaticamente che ogni veicolo abbia almeno una riga associata.
+Ogni veicolo deve avere almeno una tipologia di alimentazione associata.
+
+Questa condizione viene verificata dal backend: la presenza di una chiave esterna non garantisce da sola che ogni veicolo abbia almeno una riga nella tabella associativa.
 
 ### 2.6 RIFORNIMENTO
 
@@ -266,48 +221,46 @@ Contiene le informazioni relative ai rifornimenti di carburante e alle ricariche
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_rifornimento | INT | PK | Identificativo del rifornimento |
-| veicolo_id | INT | FK, NOT NULL | Veicolo interessato |
-| created_by | INT | FK, NOT NULL | Utente che ha registrato il rifornimento |
-| data_ora | DATETIME | NOT NULL | Data e ora dell'operazione |
-| tipo_alimentazione | INT | FK, NOT NULL | Identificativo della tipologia di alimentazione |
-| importo_totale | DECIMAL(12,2) | NOT NULL, CHECK >= 0 | Importo effettivamente pagato |
-| quantita | DECIMAL(12,3) | NULL, CHECK >= 0 | Quantità acquistata o erogata |
-| unita_misura | VARCHAR | NULL | Unità di misura della quantità |
-| prezzo_unitario | DECIMAL(12,4) | NULL, CHECK >= 0 | Prezzo per unità |
-| chilometraggio | INT | NOT NULL | Chilometraggio del veicolo |
-| km_ultimo_rifornimento | DECIMAL(12,3) | NULL | Chilometraggio del precedente rifornimento |
-| completamento | VARCHAR | NOT NULL, CHECK | Stato del rifornimento o della ricarica |
-| metodo_pagamento | VARCHAR | NULL, CHECK | Metodo di pagamento |
-| distributore | VARCHAR | NULL | Distributore o operatore |
-| indirizzo | VARCHAR | NULL | Indirizzo del luogo dell'operazione |
-| identificativo_colonnina | VARCHAR | NULL | Identificativo della colonnina |
-| tipo_ricarica | VARCHAR | NULL, CHECK | Tipologia di ricarica |
-| note | TEXT | NULL | Annotazioni aggiuntive |
-| created_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | Data di creazione del record |
-| updated_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | Data dell'ultima modifica |
+| `id_rifornimento` | INT | PK | Identificativo |
+| `veicolo_id` | INT | FK, NOT NULL | Veicolo interessato |
+| `created_by` | INT | FK, NOT NULL | Utente autore |
+| `data_ora` | DATETIME | NOT NULL | Data e ora dell'operazione |
+| `tipo_alimentazione` | INT | FK, NOT NULL | Tipologia di alimentazione |
+| `importo_totale` | DECIMAL(12,2) | NOT NULL, CHECK >= 0 | Importo pagato |
+| `quantita` | DECIMAL(12,3) | NULL, CHECK >= 0 | Quantità acquistata |
+| `unita_misura` | VARCHAR | NULL | Unità di misura |
+| `prezzo_unitario` | DECIMAL(12,4) | NULL, CHECK >= 0 | Prezzo per unità |
+| `chilometraggio` | INT | NOT NULL | Chilometraggio del veicolo |
+| `km_ultimo_rifornimento` | DECIMAL(12,3) | NULL | Chilometraggio precedente |
+| `completamento` | VARCHAR | NOT NULL, CHECK | Stato del rifornimento |
+| `metodo_pagamento` | VARCHAR | NULL, CHECK | Metodo di pagamento |
+| `distributore` | VARCHAR(150) | NULL | Distributore o operatore |
+| `indirizzo` | VARCHAR(255) | NULL | Indirizzo dell'operazione |
+| `identificativo_colonnina` | VARCHAR(100) | NULL | Identificativo della colonnina |
+| `tipo_ricarica` | VARCHAR | NULL, CHECK | Tipologia di ricarica |
+| `note` | TEXT | NULL | Annotazioni |
+| `created_at` | DATETIME | NOT NULL | Data di creazione |
+| `updated_at` | DATETIME | NOT NULL | Data dell'ultima modifica |
 
 #### 2.6.1 Importo e quantità
 
-`importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre registrato, sia per i rifornimenti di carburante sia per le ricariche elettriche.
+`importo_totale` rappresenta l'importo effettivamente pagato e deve essere sempre registrato.
 
 La quantità e il prezzo unitario sono gestiti in modo condizionale:
 
-- Per i carburanti non elettrici, la quantità è obbligatoria secondo le regole applicative.
-- Per l'energia elettrica, la quantità in kWh è facoltativa.
+- Per le alimentazioni non elettriche la quantità è obbligatoria secondo le regole applicative.
+- Per l'energia elettrica la quantità in kWh è facoltativa.
 - Il prezzo unitario è facoltativo.
 - È possibile registrare una ricarica elettrica indicando soltanto l'importo totale.
-- L'unità di misura deve essere coerente con il tipo di alimentazione: ad esempio L per i carburanti liquidi, kg per i carburanti misurati in massa e kWh per l'energia elettrica.
+- L'unità di misura deve essere coerente con l'alimentazione.
 
-A livello di database, `quantita`, `unita_misura` e `prezzo_unitario` sono colonne nullable. L'obbligatorietà condizionale della quantità e la coerenza dell'unità di misura vengono verificate dal backend.
-
-Le precisioni numeriche concordate sono:
+Le precisioni concordate sono:
 
 | Campo | Tipo | Precisione |
 |---|---|---|
+| Importo totale | DECIMAL(12,2) | 2 cifre decimali |
 | Quantità | DECIMAL(12,3) | 3 cifre decimali |
 | Prezzo unitario | DECIMAL(12,4) | 4 cifre decimali |
-| Importo totale | DECIMAL(12,2) | 2 cifre decimali |
 | Chilometraggio precedente | DECIMAL(12,3) | 3 cifre decimali |
 
 Quando quantità e prezzo unitario sono disponibili, l'applicazione può proporre il calcolo:
@@ -316,7 +269,7 @@ Quando quantità e prezzo unitario sono disponibili, l'applicazione può proporr
 
 Il risultato deve rimanere modificabile dall'utente.
 
-Il calcolo non è obbligatorio, perché il prezzo effettivamente pagato può comprendere componenti aggiuntive, tariffe fisse o altre condizioni non proporzionali alla quantità.
+Il calcolo non è obbligatorio, perché il prezzo effettivamente pagato può comprendere componenti aggiuntive.
 
 #### 2.6.2 Chilometraggio
 
@@ -324,146 +277,148 @@ Il chilometraggio del veicolo al momento dell'operazione è obbligatorio.
 
 Il chilometraggio del precedente rifornimento è facoltativo.
 
-L'applicazione può calcolare la distanza percorsa:
+L'applicazione può calcolare:
 
 `km percorsi = chilometraggio attuale − km precedente`
 
-Il risultato del calcolo può essere modificato dall'utente.
+Il risultato può essere modificato dall'utente.
 
 Al primo rifornimento non è necessario indicare il chilometraggio precedente.
 
-I controlli di coerenza tra i chilometraggi saranno applicati dal backend. La gestione delle eventuali correzioni di valori precedenti dovrà essere definita separatamente.
+Le regole complete per la gestione delle correzioni dei chilometraggi devono ancora essere definite.
 
-#### 2.6.3 Stato di completamento
+#### 2.6.3 Completamento
 
-Il campo `completamento` ammette esclusivamente i seguenti valori:
+Il campo `completamento` ammette:
 
 - `COMPLETO`
 - `PARZIALE`
 - `NON_SPECIFICATO`
 
-Lo stato è comune sia ai rifornimenti di carburante sia alle ricariche elettriche.
-
-Un vincolo CHECK del database impedisce l'inserimento di valori diversi da quelli ammessi.
+Il vincolo CHECK `ck_rifornimento_completamento` impedisce valori differenti.
 
 #### 2.6.4 Metodo di pagamento
 
-Il campo `metodo_pagamento` è facoltativo e può assumere i seguenti valori:
+Il campo `metodo_pagamento` è facoltativo e ammette:
 
 - `CONTANTI`
 - `CARTA`
 - `APP`
 - `ALTRO`
 - `NON_SPECIFICATO`
+- `NULL`
 
-Un vincolo CHECK del database consente esclusivamente questi valori oppure `NULL`.
+Il vincolo CHECK `ck_rifornimento_metodo_pagamento` controlla i valori ammessi.
 
-#### 2.6.5 Tipologia di ricarica elettrica
+#### 2.6.5 Tipologia di ricarica
 
-Il campo `tipo_ricarica` è nullable e viene utilizzato per distinguere la modalità di ricarica elettrica.
-
-I valori ammessi sono:
+Il campo `tipo_ricarica` è nullable e ammette:
 
 - `CASA`
 - `COLONNINA`
 - `NULL`
 
-Per le alimentazioni non elettriche il campo deve obbligatoriamente rimanere `NULL`.
+Viene utilizzato esclusivamente per l'alimentazione elettrica.
 
-Per l'alimentazione elettrica, identificata convenzionalmente dal valore `ELETTRICO` nella tabella ALIMENTAZIONE, il campo può assumere uno dei due valori previsti oppure rimanere `NULL`.
+Per le alimentazioni non elettriche deve rimanere `NULL`.
 
-Il backend verifica la coerenza tra `tipo_alimentazione` e `tipo_ricarica`.
-
-Il vincolo CHECK presente nel modello ORM controlla soltanto che il valore sia `CASA`, `COLONNINA` oppure `NULL`. Non può verificare autonomamente il contenuto di un'altra tabella; il controllo relativo alla tipologia di alimentazione viene quindi eseguito dal backend.
+Il vincolo CHECK `ck_rifornimento_tipo_ricarica` controlla i valori ammessi, mentre il backend verifica la coerenza con la tipologia di alimentazione.
 
 #### 2.6.6 Distributore e posizione
 
 Il nome del distributore o dell'operatore è facoltativo.
 
-Non è prevista una rubrica nazionale contenente tutti i distributori. L'applicazione potrà utilizzare i nomi già inseriti per fornire suggerimenti durante la compilazione.
+Non è prevista una rubrica nazionale dei distributori.
 
-L'indirizzo è facoltativo.
+L'indirizzo è facoltativo. Non è prevista la memorizzazione delle coordinate GPS.
 
-Non è prevista la memorizzazione delle coordinate GPS del rifornimento.
+L'identificativo della colonnina è facoltativo.
 
-#### 2.6.7 Identificativo della colonnina
-
-L'identificativo della colonnina è facoltativo e viene utilizzato quando disponibile, soprattutto per le ricariche elettriche presso infrastrutture pubbliche.
-
-#### 2.6.8 Vincoli di integrità
+#### 2.6.7 Vincoli numerici
 
 Il modello ORM definisce i seguenti vincoli CHECK:
 
 | Vincolo | Condizione |
 |---|---|
-| `ck_rifornimento_completamento` | `completamento IN ('COMPLETO', 'PARZIALE', 'NON_SPECIFICATO')` |
-| `ck_rifornimento_metodo_pagamento` | `metodo_pagamento IS NULL OR metodo_pagamento IN ('CONTANTI', 'CARTA', 'APP', 'ALTRO', 'NON_SPECIFICATO')` |
-| `ck_rifornimento_tipo_ricarica` | `tipo_ricarica IS NULL OR tipo_ricarica IN ('CASA', 'COLONNINA')` |
-| `ck_rifornimento_importo_non_negativo` | `importo_totale >= 0` |
-| `ck_rifornimento_quantita_non_negativa` | `quantita IS NULL OR quantita >= 0` |
-| `ck_rifornimento_prezzo_unitario_non_negativo` | `prezzo_unitario IS NULL OR prezzo_unitario >= 0` |
+| `ck_rifornimento_completamento` | Valori ammessi del completamento |
+| `ck_rifornimento_metodo_pagamento` | Valori ammessi del metodo di pagamento oppure NULL |
+| `ck_rifornimento_tipo_ricarica` | CASA, COLONNINA oppure NULL |
+| `ck_rifornimento_importo_non_negativo` | Importo totale >= 0 |
+| `ck_rifornimento_quantita_non_negativa` | Quantità NULL oppure >= 0 |
+| `ck_rifornimento_prezzo_unitario_non_negativo` | Prezzo unitario NULL oppure >= 0 |
 
-Questi vincoli vengono applicati dal database e impediscono l'inserimento di valori non ammessi o negativi nei campi interessati.
+La coerenza tra alimentazione, quantità, unità di misura e tipologia di ricarica viene verificata dal backend.
 
-I controlli che dipendono da più attributi, come la coerenza tra alimentazione, quantità, unità di misura e tipologia di ricarica, vengono invece applicati dal backend.
-
-#### 2.6.9 Gestione delle modifiche
+#### 2.6.8 Gestione delle modifiche
 
 Non viene mantenuto uno storico dettagliato delle modifiche ai rifornimenti.
 
-Il database conserva soltanto:
+Il database conserva:
 
-- `created_at`: data di creazione del record, valorizzata automaticamente dal database mediante `CURRENT_TIMESTAMP`.
-- `updated_at`: data dell'ultima modifica, inizializzata automaticamente dal database mediante `CURRENT_TIMESTAMP`.
+- `created_at`: data di creazione del record.
+- `updated_at`: data dell'ultima modifica.
 
-Nel modello ORM SQLAlchemy, `updated_at` utilizza inoltre l'opzione `onupdate=func.now()`.
+`updated_at` viene inizializzato automaticamente dal database.
 
-L'opzione `onupdate` viene applicata da SQLAlchemy quando il record viene modificato attraverso l'ORM. Non costituisce un trigger automatico MariaDB e non garantisce l'aggiornamento del campo in caso di modifiche effettuate direttamente sul database o tramite altri strumenti.
+Nel modello ORM SQLAlchemy viene inoltre utilizzata l'opzione `onupdate=func.now()`.
+
+Questa opzione viene applicata quando la modifica avviene attraverso SQLAlchemy. Non costituisce un trigger MariaDB e non garantisce l'aggiornamento in caso di modifiche effettuate direttamente sul database.
 
 Non viene implementata una tabella AUDIT_LOG.
 
 ### 2.7 CATEGORIA_SPESA
 
-Contiene le categorie utilizzate per classificare le spese dei veicoli.
+Contiene le categorie utilizzate per classificare le spese.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_categoria | INT | PK | Identificativo della categoria |
-| categoria_padre_id | INT | FK, NULL, ON DELETE RESTRICT | Categoria superiore |
-| nome | VARCHAR | NOT NULL | Nome della categoria |
-| descrizione | VARCHAR | NULL | Descrizione della categoria |
+| `id_categoria` | INT | PK | Identificativo |
+| `utente_id` | INT | FK, NULL | Proprietario della categoria |
+| `categoria_padre_id` | INT | FK, NULL | Categoria superiore |
+| `nome` | VARCHAR(200) | NOT NULL | Nome della categoria |
+| `descrizione` | TEXT | NULL | Descrizione |
 
-La relazione ricorsiva tramite `categoria_padre_id` permette di creare una struttura gerarchica.
+Le categorie possono essere predefinite oppure personalizzate.
 
-Il sistema prevede al massimo due livelli:
+- **Categorie predefinite:** hanno `utente_id = NULL` e appartengono al sistema.
+- **Categorie personalizzate:** hanno `utente_id` valorizzato con l'identificativo dell'utente che le ha create.
 
-- **Categoria principale:** non possiede una categoria superiore e ha `categoria_padre_id = NULL`.
-- **Sottocategoria:** appartiene a una categoria principale e contiene il relativo identificativo in `categoria_padre_id`.
+#### 2.7.1 Gerarchia
 
-Non sono ammesse sottocategorie di altre sottocategorie. Il controllo della profondità massima viene effettuato dal backend, poiché un vincolo CHECK del database non può verificare direttamente la gerarchia di altre righe.
+La relazione ricorsiva tramite `categoria_padre_id` permette di creare una struttura gerarchica con un massimo di due livelli:
 
-#### 2.7.1 Unicità dei nomi
+- Categoria principale: `categoria_padre_id = NULL`.
+- Sottocategoria: appartiene a una categoria principale.
 
-I nomi delle categorie devono essere univoci all'interno dello stesso livello gerarchico e dello stesso genitore.
+Non sono ammesse sottocategorie di altre sottocategorie.
+
+Il controllo della profondità massima viene effettuato dal backend.
+
+#### 2.7.2 Unicità dei nomi
 
 Il modello ORM definisce il vincolo UNIQUE composto:
 
-`uq_categoria_spesa_padre_nome`
+`uq_categoria_spesa_utente_padre_nome`
 
-Il vincolo è applicato agli attributi:
+Il vincolo comprende:
 
+- `utente_id`
 - `categoria_padre_id`
 - `nome`
 
-In questo modo, due sottocategorie appartenenti alla stessa categoria principale non possono avere lo stesso nome. È invece possibile utilizzare lo stesso nome per sottocategorie appartenenti a categorie principali differenti.
+L'unicità viene quindi valutata nell'ambito dello stesso utente e della stessa categoria padre.
 
-Per le categorie principali, `categoria_padre_id` assume valore `NULL`. MariaDB consente più valori `NULL` all'interno di un vincolo UNIQUE composto; pertanto, il vincolo non garantisce da solo l'unicità dei nomi delle categorie principali.
+Le categorie predefinite e quelle personali appartengono ad ambiti distinti.
 
-Il backend deve quindi verificare anche che non esistano già categorie principali con lo stesso nome.
+MariaDB consente più valori NULL all'interno di un vincolo UNIQUE composto. Per questo motivo il service esegue anche controlli applicativi per gestire i casi con campi nullable.
 
-#### 2.7.2 Eliminazione delle categorie
+La collation del campo `nome` è `utf8mb4_uca1400_as_ci`: il confronto è case-insensitive e accent-sensitive.
 
-La relazione ricorsiva tra una categoria e le sue eventuali sottocategorie utilizza `ON DELETE RESTRICT`.
+Il service rimuove gli spazi esterni dal nome prima del salvataggio.
+
+#### 2.7.3 Eliminazione
+
+La relazione ricorsiva tra categoria e sottocategorie utilizza `ON DELETE RESTRICT`.
 
 Anche la relazione tra CATEGORIA_SPESA e SPESA utilizza `ON DELETE RESTRICT`.
 
@@ -472,37 +427,39 @@ Di conseguenza:
 - Una categoria principale non può essere eliminata finché contiene sottocategorie.
 - Una categoria non può essere eliminata finché è utilizzata da una o più spese.
 
-Questi vincoli impediscono la cancellazione di categorie ancora referenziate.
-
 ### 2.8 SPESA
 
 Contiene le spese sostenute per i veicoli.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_spesa | INT | PK | Identificativo della spesa |
-| veicolo_id | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
-| utente_id | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente che registra la spesa |
-| categoria_id | INT | FK, NOT NULL, ON DELETE RESTRICT | Categoria della spesa |
-| importo | DECIMAL(12,2) | NOT NULL, CHECK >= 0 | Importo della spesa |
-| data_spesa | DATE | NOT NULL | Data della spesa |
-| descrizione | VARCHAR | NULL | Descrizione della spesa |
+| `id_spesa` | INT | PK | Identificativo |
+| `veicolo_id` | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
+| `utente_id` | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente autore |
+| `categoria_id` | INT | FK, NOT NULL, ON DELETE RESTRICT | Categoria |
+| `importo` | DECIMAL(12,2) | NOT NULL, CHECK >= 0 | Importo |
+| `data_spesa` | DATE | NOT NULL | Data della spesa |
+| `descrizione` | TEXT | NULL | Descrizione |
 
 Ogni spesa è associata a un veicolo, a un utente e a una categoria.
 
-L'importo viene memorizzato con due cifre decimali, adeguate alla registrazione degli importi in euro.
+L'importo viene memorizzato con due cifre decimali.
 
-Il modello ORM definisce il vincolo CHECK `ck_spesa_importo_non_negativo`, che impedisce l'inserimento di importi inferiori a zero.
+Il vincolo CHECK `ck_spesa_importo_non_negativo` impedisce importi inferiori a zero.
 
-#### 2.8.1 Vincoli di cancellazione
+#### 2.8.1 Autorizzazioni
 
-Le relazioni con le altre entità prevedono le seguenti regole:
+- Il proprietario può visualizzare, creare, modificare ed eliminare tutte le spese del proprio veicolo.
+- Il collaboratore può visualizzare tutte le spese e crearne di nuove.
+- Il collaboratore può modificare ed eliminare esclusivamente le proprie spese.
 
-- L'eliminazione di un veicolo comporta l'eliminazione delle spese a esso associate (`ON DELETE CASCADE`).
-- L'eliminazione di un utente che ha registrato delle spese viene impedita finché tali registrazioni esistono (`ON DELETE RESTRICT`).
-- L'eliminazione di una categoria viene impedita finché è utilizzata da una o più spese (`ON DELETE RESTRICT`).
+Il backend verifica inoltre che la categoria sia predefinita oppure personale e appartenente all'utente autenticato.
 
-Queste regole preservano l'integrità referenziale dei dati.
+#### 2.8.2 Vincoli di cancellazione
+
+- L'eliminazione di un veicolo elimina le spese associate (`ON DELETE CASCADE`).
+- L'eliminazione dell'utente autore viene impedita finché esistono spese associate (`ON DELETE RESTRICT`).
+- L'eliminazione della categoria viene impedita finché è utilizzata da una spesa (`ON DELETE RESTRICT`).
 
 ### 2.9 MANUTENZIONE
 
@@ -510,28 +467,23 @@ Contiene gli interventi di manutenzione effettuati sui veicoli.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_manutenzione | INT | PK | Identificativo della manutenzione |
-| veicolo_id | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
-| utente_id | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente che registra l'intervento |
-| tipo | VARCHAR | NULL | Tipologia dell'intervento |
-| descrizione | VARCHAR | NULL | Descrizione dell'intervento |
-| data_intervento | DATE | NULL | Data dell'intervento |
-| chilometraggio | INT | NULL | Chilometraggio al momento dell'intervento |
-| costo | DECIMAL(12,2) | NULL, CHECK >= 0 | Costo dell'intervento |
-| prossima_scadenza | DATE | NULL | Data della prossima scadenza |
+| `id_manutenzione` | INT | PK | Identificativo |
+| `veicolo_id` | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
+| `utente_id` | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente autore |
+| `tipo` | VARCHAR | NULL | Tipologia |
+| `descrizione` | VARCHAR | NULL | Descrizione |
+| `data_intervento` | DATE | NULL | Data dell'intervento |
+| `chilometraggio` | INT | NULL | Chilometraggio |
+| `costo` | DECIMAL(12,2) | NULL, CHECK >= 0 | Costo |
+| `prossima_scadenza` | DATE | NULL | Data della prossima scadenza |
 
-Questa entità consente di registrare gli interventi di manutenzione associati a ciascun veicolo.
+Il costo, quando valorizzato, non può essere negativo. Il modello ORM definisce il vincolo CHECK `ck_manutenzione_costo_non_negativo`.
 
-Il costo viene memorizzato con due cifre decimali. Se valorizzato, deve essere maggiore o uguale a zero. Il modello ORM definisce il vincolo CHECK `ck_manutenzione_costo_non_negativo`, che impedisce l'inserimento di costi negativi.
+L'eliminazione del veicolo comporta l'eliminazione degli interventi associati.
 
-#### 2.9.1 Vincoli di cancellazione
+L'eliminazione dell'utente autore viene impedita finché esistono interventi a lui associati.
 
-Le relazioni con le altre entità prevedono le seguenti regole:
-
-- L'eliminazione di un veicolo comporta l'eliminazione degli interventi di manutenzione a esso associati (`ON DELETE CASCADE`).
-- L'eliminazione di un utente che ha registrato interventi viene impedita finché tali registrazioni esistono (`ON DELETE RESTRICT`).
-
-La gestione di eventuali scadenze basate sul chilometraggio, oltre che sulla data, dovrà essere approfondita in una fase successiva.
+I permessi dei collaboratori relativi alle manutenzioni devono ancora essere definiti.
 
 ### 2.10 PROMEMORIA
 
@@ -539,483 +491,324 @@ Contiene i promemoria associati ai veicoli.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
-| id_promemoria | INT | PK | Identificativo del promemoria |
-| veicolo_id | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
-| utente_id | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente che crea il promemoria |
-| descrizione | VARCHAR | NULL | Descrizione del promemoria |
-| data_scadenza | DATE | NULL | Scadenza basata sulla data |
-| chilometraggio_scadenza | INT | NULL | Scadenza basata sul chilometraggio |
-| stato | VARCHAR | NOT NULL, CHECK | Stato del promemoria |
+| `id_promemoria` | INT | PK | Identificativo |
+| `veicolo_id` | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
+| `utente_id` | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente autore |
+| `descrizione` | VARCHAR | NULL | Descrizione |
+| `data_scadenza` | DATE | NULL | Scadenza temporale |
+| `chilometraggio_scadenza` | INT | NULL | Scadenza chilometrica |
+| `stato` | VARCHAR | NOT NULL, CHECK | Stato del promemoria |
 
 Un promemoria può avere una scadenza temporale, una scadenza basata sul chilometraggio oppure entrambe.
 
-Almeno una tra `data_scadenza` e `chilometraggio_scadenza` deve essere valorizzata. Il modello ORM definisce il vincolo CHECK `ck_promemoria_almeno_una_scadenza`, che impedisce la creazione di promemoria privi di entrambe le scadenze.
+Almeno una tra `data_scadenza` e `chilometraggio_scadenza` deve essere valorizzata.
 
-Il campo `stato` ammette esclusivamente i seguenti valori:
+Il modello ORM definisce il vincolo CHECK `ck_promemoria_almeno_una_scadenza`.
 
-- `ATTIVO`: promemoria ancora da completare.
-- `COMPLETATO`: attività associata al promemoria completata.
-- `ARCHIVIATO`: promemoria archiviato.
+Il campo `stato` ammette:
 
-Il modello ORM definisce il vincolo CHECK `ck_promemoria_stato` per limitare il campo ai valori ammessi.
+- `ATTIVO`
+- `COMPLETATO`
+- `ARCHIVIATO`
 
-#### 2.10.1 Vincoli di cancellazione
+Il vincolo CHECK `ck_promemoria_stato` limita il campo ai valori ammessi.
 
-Le relazioni con le altre entità prevedono le seguenti regole:
+L'eliminazione del veicolo comporta l'eliminazione dei promemoria associati.
 
-- L'eliminazione di un veicolo comporta l'eliminazione dei promemoria a esso associati (`ON DELETE CASCADE`).
-- L'eliminazione di un utente che ha creato promemoria viene impedita finché tali registrazioni esistono (`ON DELETE RESTRICT`).
+L'eliminazione dell'utente autore viene impedita finché esistono promemoria a lui associati.
+
+I permessi dei collaboratori relativi ai promemoria devono ancora essere definiti.
+
+### 2.11 SESSIONE
+
+Contiene le sessioni di autenticazione degli utenti.
+
+Ogni sessione è associata a un utente e consente di gestire il rinnovo e la revoca dei token.
+
+I dati della sessione comprendono:
+
+| Attributo | Tipo logico | Vincoli | Descrizione |
+|---|---|---|---|
+| `id_sessione` | INT | PK | Identificativo della sessione |
+| `utente_id` | INT | FK, NOT NULL | Utente associato |
+| `refresh_token_hash` | VARCHAR | NOT NULL | Hash SHA-256 del refresh token |
+| `data_creazione` | DATETIME | NOT NULL | Data di creazione |
+| `data_scadenza` | DATETIME | NOT NULL | Scadenza della sessione |
+| `ultimo_utilizzo` | DATETIME | NULL | Ultimo utilizzo o rinnovo |
+| `data_revoca` | DATETIME | NULL | Data di eventuale revoca |
+
+Il refresh token originale non viene memorizzato in chiaro.
+
+Il backend calcola l'hash SHA-256 del token e lo utilizza per individuare la sessione corrispondente.
+
+Il rinnovo comporta la sostituzione dell'hash precedente con quello del nuovo refresh token.
+
+Il logout valorizza `data_revoca`.
+
+La durata predefinita della sessione è di 30 giorni.
 
 ## 3. Relazioni tra le entità
 
-Le relazioni principali del database sono:
+Le principali relazioni del database sono:
 
-| Entità principale | Entità correlata | Cardinalità | Descrizione |
+| Entità principale | Entità collegata | Tipo di relazione | Descrizione |
 |---|---|---|---|
 | UTENTE | VEICOLO | 1:N | Un utente può possedere più veicoli |
 | UTENTE | CONDIVISIONE | 1:N | Un utente può ricevere più condivisioni |
 | VEICOLO | CONDIVISIONE | 1:N | Un veicolo può essere condiviso con più utenti |
-| VEICOLO | VEICOLO_ALIMENTAZIONE | 1:N | Un veicolo può utilizzare più alimentazioni |
-| ALIMENTAZIONE | VEICOLO_ALIMENTAZIONE | 1:N | Un'alimentazione può essere associata a più veicoli |
+| VEICOLO | ALIMENTAZIONE | N:M | Un veicolo può avere più alimentazioni |
 | VEICOLO | RIFORNIMENTO | 1:N | Un veicolo può avere più rifornimenti |
 | UTENTE | RIFORNIMENTO | 1:N | Un utente può registrare più rifornimenti |
-| ALIMENTAZIONE | RIFORNIMENTO | 1:N | Un'alimentazione può identificare più rifornimenti |
+| ALIMENTAZIONE | RIFORNIMENTO | 1:N | Una tipologia può essere utilizzata in più rifornimenti |
 | VEICOLO | SPESA | 1:N | Un veicolo può avere più spese |
 | UTENTE | SPESA | 1:N | Un utente può registrare più spese |
 | CATEGORIA_SPESA | SPESA | 1:N | Una categoria può classificare più spese |
-| CATEGORIA_SPESA | CATEGORIA_SPESA | 1:N | Una categoria può contenere più sottocategorie |
+| CATEGORIA_SPESA | CATEGORIA_SPESA | 1:N | Una categoria principale può avere più sottocategorie |
 | VEICOLO | MANUTENZIONE | 1:N | Un veicolo può avere più interventi |
 | UTENTE | MANUTENZIONE | 1:N | Un utente può registrare più interventi |
 | VEICOLO | PROMEMORIA | 1:N | Un veicolo può avere più promemoria |
 | UTENTE | PROMEMORIA | 1:N | Un utente può creare più promemoria |
+| UTENTE | SESSIONE | 1:N | Un utente può avere più sessioni |
 
-La relazione tra UTENTE e VEICOLO per la condivisione è di tipo molti-a-molti ed è realizzata attraverso la tabella CONDIVISIONE.
-
-La relazione tra VEICOLO e ALIMENTAZIONE è anch'essa di tipo molti-a-molti ed è realizzata attraverso VEICOLO_ALIMENTAZIONE.
-
-## 4. Diagramma ER
-
-Il seguente diagramma rappresenta il modello aggiornato del database CarbuLog. Sono stati esclusi il ruolo `LETTORE` e l'entità `AUDIT_LOG`, non più previsti dal progetto.
-
-Il diagramma rappresenta le entità, i principali attributi, le chiavi primarie (PK), le chiavi esterne (FK), i vincoli di unicità (UK) e le relazioni tra le entità.
-
-```mermaid
-erDiagram
-    UTENTE {
-        int id_utente PK
-        string nome
-        string email UK
-        string password_hash
-        datetime data_creazione
-    }
-
-    VEICOLO {
-        int id_veicolo PK
-        int proprietario_id FK
-        string nome_personalizzato
-        string marca
-        string modello
-        string targa "NULL"
-        int anno "NULL"
-        int chilometraggio "NULL"
-        datetime data_creazione
-    }
-
-    CONDIVISIONE {
-        int id_condivisione PK
-        int utente_id FK
-        int veicolo_id FK
-        string ruolo "COLLABORATORE"
-        string stato
-        datetime data_invito
-        datetime data_inizio "NULL"
-        datetime data_fine "NULL"
-    }
-
-    ALIMENTAZIONE {
-        int id_alimentazione PK
-        string nome UK
-        string unita_predefinita
-    }
-
-    VEICOLO_ALIMENTAZIONE {
-        int veicolo_id PK, FK
-        int alimentazione_id PK, FK
-    }
-
-    RIFORNIMENTO {
-        int id_rifornimento PK
-        int veicolo_id FK
-        int created_by FK
-        datetime data_ora
-        int tipo_alimentazione FK
-        decimal importo_totale
-        decimal quantita "NULL"
-        string unita_misura "NULL"
-        decimal prezzo_unitario "NULL"
-        int chilometraggio
-        decimal km_ultimo_rifornimento "NULL"
-        string completamento
-        string metodo_pagamento "NULL"
-        string distributore "NULL"
-        string indirizzo "NULL"
-        string identificativo_colonnina "NULL"
-        string tipo_ricarica "NULL"
-        text note "NULL"
-        datetime created_at
-        datetime updated_at
-    }
-
-    CATEGORIA_SPESA {
-        int id_categoria PK
-        int categoria_padre_id FK "NULL"
-        string nome
-        string descrizione "NULL"
-    }
-
-    SPESA {
-        int id_spesa PK
-        int veicolo_id FK
-        int utente_id FK
-        int categoria_id FK
-        decimal importo
-        date data_spesa
-        string descrizione "NULL"
-    }
-
-    MANUTENZIONE {
-        int id_manutenzione PK
-        int veicolo_id FK
-        int utente_id FK
-        string tipo "NULL"
-        string descrizione "NULL"
-        date data_intervento "NULL"
-        int chilometraggio "NULL"
-        decimal costo "NULL"
-        date prossima_scadenza "NULL"
-    }
-
-    PROMEMORIA {
-        int id_promemoria PK
-        int veicolo_id FK
-        int utente_id FK
-        string descrizione "NULL"
-        date data_scadenza "NULL"
-        int chilometraggio_scadenza "NULL"
-        string stato
-    }
-
-    UTENTE ||--o{ VEICOLO : Possiede
-    UTENTE ||--o{ CONDIVISIONE : Riceve
-    VEICOLO ||--o{ CONDIVISIONE : Condivide
-
-    VEICOLO ||--|{ VEICOLO_ALIMENTAZIONE : Utilizza
-    ALIMENTAZIONE ||--o{ VEICOLO_ALIMENTAZIONE : Definisce
-
-    VEICOLO ||--o{ RIFORNIMENTO : Riceve
-    UTENTE ||--o{ RIFORNIMENTO : Inserisce
-    ALIMENTAZIONE ||--o{ RIFORNIMENTO : Identifica
-
-    VEICOLO ||--o{ SPESA : Sostiene
-    UTENTE ||--o{ SPESA : Registra
-    CATEGORIA_SPESA ||--o{ SPESA : Classifica
-    CATEGORIA_SPESA o|--o{ CATEGORIA_SPESA : Gerarchia
-
-    VEICOLO ||--o{ MANUTENZIONE : Richiede
-    UTENTE ||--o{ MANUTENZIONE : Registra
-
-    VEICOLO ||--o{ PROMEMORIA : Riguarda
-    UTENTE ||--o{ PROMEMORIA : Crea
-```
-
-### 4.1 Note sulle relazioni e sui vincoli
+### 3.1 Relazioni e proprietà
 
 **UTENTE – VEICOLO**
 
-Ogni veicolo appartiene a un unico proprietario, identificato dall'attributo `proprietario_id`. Un utente può possedere più veicoli.
+Ogni veicolo appartiene a un unico proprietario. Il proprietario è identificato da `proprietario_id`.
 
 **UTENTE – CONDIVISIONE – VEICOLO**
 
-La tabella CONDIVISIONE realizza la relazione tra gli utenti e i veicoli condivisi. Ogni condivisione riguarda un solo utente e un solo veicolo.
+La tabella CONDIVISIONE realizza la relazione tra utenti e veicoli condivisi.
 
-Il ruolo previsto è esclusivamente `COLLABORATORE`. Lo stato della condivisione può assumere i valori `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
-
-La coppia `utente_id` e `veicolo_id` è univoca: può esistere al massimo una riga di condivisione per la stessa coppia di utenti e veicoli.
-
-Il ciclo di vita delle condivisioni, descritto nella sezione 2.3.1, è gestito attraverso gli attributi `stato`, `data_invito`, `data_inizio` e `data_fine`. Non richiede l'introduzione di nuove entità o relazioni nel diagramma ER.
+Il ruolo previsto è esclusivamente `COLLABORATORE`.
 
 **VEICOLO – VEICOLO_ALIMENTAZIONE – ALIMENTAZIONE**
 
-La tabella VEICOLO_ALIMENTAZIONE realizza una relazione molti-a-molti tra VEICOLO e ALIMENTAZIONE. Ogni veicolo deve avere almeno un tipo di alimentazione associato; uno stesso tipo di alimentazione può essere utilizzato da più veicoli.
+La tabella associativa realizza una relazione molti-a-molti.
+
+Ogni veicolo deve avere almeno un'alimentazione associata.
 
 **VEICOLO – RIFORNIMENTO**
 
-Ogni rifornimento appartiene a un solo veicolo ed è registrato da un utente. Il tipo di alimentazione utilizzato è identificato tramite una chiave esterna verso ALIMENTAZIONE.
-
-L'entità RIFORNIMENTO comprende sia i rifornimenti di carburante sia le ricariche elettriche.
+Ogni rifornimento appartiene a un veicolo ed è registrato da un utente. La tipologia di alimentazione viene identificata tramite una chiave esterna verso ALIMENTAZIONE.
 
 **CATEGORIA_SPESA**
 
-La relazione ricorsiva tramite `categoria_padre_id` consente di organizzare le categorie in una gerarchia con un massimo di due livelli: categorie principali e relative sottocategorie.
+La relazione ricorsiva permette una gerarchia con un massimo di due livelli.
+
+Le categorie possono essere predefinite oppure personali.
 
 **VEICOLO – SPESA, MANUTENZIONE E PROMEMORIA**
 
-Ogni spesa, intervento di manutenzione e promemoria è associato a un solo veicolo e a un utente che ha registrato o creato il relativo elemento.
+Ogni elemento è associato a un veicolo e a un utente autore.
 
-### 4.2 Regole di cancellazione
+**UTENTE – SESSIONE**
 
-Le relazioni tra le entità prevedono le seguenti regole di integrità referenziale:
+Ogni sessione appartiene a un utente. Un utente può avere più sessioni attive o revocate.
 
-- L'eliminazione di un veicolo comporta l'eliminazione dei dati a esso associati nelle tabelle VEICOLO_ALIMENTAZIONE, CONDIVISIONE, RIFORNIMENTO, SPESA, MANUTENZIONE e PROMEMORIA (`ON DELETE CASCADE`).
-- L'eliminazione di un utente proprietario di uno o più veicoli viene impedita (`ON DELETE RESTRICT`).
-- L'eliminazione di un utente che ha registrato rifornimenti, spese, interventi di manutenzione o promemoria viene impedita finché esistono registrazioni a lui associate (`ON DELETE RESTRICT`).
-- L'eliminazione di un utente comporta l'eliminazione delle sue righe in CONDIVISIONE (`ON DELETE CASCADE`).
-- L'eliminazione di una categoria viene impedita se presenta sottocategorie o spese associate (`ON DELETE RESTRICT`).
-- L'eliminazione di un tipo di alimentazione viene impedita se è utilizzato da un veicolo o da un rifornimento (`ON DELETE RESTRICT`).
+## 4. Regole di cancellazione
+
+Le relazioni tra le entità prevedono le seguenti regole:
+
+- VEICOLO verso VEICOLO_ALIMENTAZIONE: `ON DELETE CASCADE`.
+- VEICOLO verso CONDIVISIONE: `ON DELETE CASCADE`.
+- VEICOLO verso RIFORNIMENTO: `ON DELETE CASCADE`.
+- VEICOLO verso SPESA: `ON DELETE CASCADE`.
+- VEICOLO verso MANUTENZIONE: `ON DELETE CASCADE`.
+- VEICOLO verso PROMEMORIA: `ON DELETE CASCADE`.
+- UTENTE verso VEICOLO: `ON DELETE RESTRICT`.
+- UTENTE verso CONDIVISIONE: `ON DELETE CASCADE`.
+- UTENTE verso RIFORNIMENTO: `ON DELETE RESTRICT`.
+- UTENTE verso SPESA: `ON DELETE RESTRICT`.
+- UTENTE verso MANUTENZIONE: `ON DELETE RESTRICT`.
+- UTENTE verso PROMEMORIA: `ON DELETE RESTRICT`.
+- UTENTE verso SESSIONE: secondo la relazione definita nel modello SESSIONE.
+- CATEGORIA_SPESA verso sottocategorie: `ON DELETE RESTRICT`.
+- CATEGORIA_SPESA verso SPESA: `ON DELETE RESTRICT`.
+- ALIMENTAZIONE verso VEICOLO_ALIMENTAZIONE: `ON DELETE RESTRICT`.
+- ALIMENTAZIONE verso RIFORNIMENTO: `ON DELETE RESTRICT`.
 
 L'eliminazione di una condivisione non comporta l'eliminazione del veicolo né dei relativi dati.
 
+Le foreign key che non specificano un'azione `ON DELETE` esplicita utilizzano il comportamento predefinito di MariaDB/InnoDB, equivalente a `RESTRICT`/`NO ACTION`.
+
 ## 5. Vincoli di integrità e controlli applicativi
 
-Il database e il backend collaborano per garantire la coerenza dei dati, il rispetto delle relazioni tra le entità e l'applicazione delle regole di accesso.
+Il database e il backend collaborano per garantire la coerenza dei dati.
 
-I controlli sono suddivisi tra vincoli implementati a livello di database e validazioni affidate al backend.
-
-### 5.1 Vincoli implementati a livello di database
-
-I modelli ORM definiscono i seguenti vincoli di integrità.
+### 5.1 Vincoli a livello database
 
 **Condivisioni**
 
-- Il campo `ruolo` di CONDIVISIONE ammette esclusivamente il valore `COLLABORATORE`, attraverso il vincolo CHECK `ck_condivisione_ruolo`.
-- Il campo `stato` ammette esclusivamente `IN_ATTESA`, `ATTIVA` e `REVOCATA`, attraverso il vincolo CHECK `ck_condivisione_stato`.
-- Deve esistere al massimo una riga CONDIVISIONE per ogni coppia `utente_id` e `veicolo_id`, indipendentemente dallo stato. Il vincolo UNIQUE `uq_condivisione_utente_veicolo` garantisce questa condizione.
+- `ck_condivisione_ruolo`: ammette esclusivamente `COLLABORATORE`.
+- `ck_condivisione_stato`: ammette `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
+- `uq_condivisione_utente_veicolo`: impedisce duplicati della coppia utente-veicolo finché la riga esiste.
 
 **Rifornimenti**
 
-- Il campo `completamento` ammette esclusivamente `COMPLETO`, `PARZIALE` e `NON_SPECIFICATO`, attraverso il vincolo CHECK `ck_rifornimento_completamento`.
-- Il campo `metodo_pagamento` può essere NULL oppure assumere uno dei valori `CONTANTI`, `CARTA`, `APP`, `ALTRO` e `NON_SPECIFICATO`, attraverso il vincolo CHECK `ck_rifornimento_metodo_pagamento`.
-- Il campo `tipo_ricarica` può essere NULL oppure assumere uno dei valori `CASA` e `COLONNINA`, attraverso il vincolo CHECK `ck_rifornimento_tipo_ricarica`.
-- `importo_totale` non può essere negativo, attraverso il vincolo CHECK `ck_rifornimento_importo_non_negativo`.
-- `quantita`, quando valorizzata, non può essere negativa, attraverso il vincolo CHECK `ck_rifornimento_quantita_non_negativa`.
-- `prezzo_unitario`, quando valorizzato, non può essere negativo, attraverso il vincolo CHECK `ck_rifornimento_prezzo_unitario_non_negativo`.
+- `ck_rifornimento_completamento`.
+- `ck_rifornimento_metodo_pagamento`.
+- `ck_rifornimento_tipo_ricarica`.
+- `ck_rifornimento_importo_non_negativo`.
+- `ck_rifornimento_quantita_non_negativa`.
+- `ck_rifornimento_prezzo_unitario_non_negativo`.
 
 **Spese**
 
-- L'importo di una spesa non può essere negativo, attraverso il vincolo CHECK `ck_spesa_importo_non_negativo`.
+- `ck_spesa_importo_non_negativo`.
 
 **Manutenzioni**
 
-- Il costo di una manutenzione, quando valorizzato, non può essere negativo, attraverso il vincolo CHECK `ck_manutenzione_costo_non_negativo`.
+- `ck_manutenzione_costo_non_negativo`.
 
 **Promemoria**
 
-- Il campo `stato` ammette esclusivamente `ATTIVO`, `COMPLETATO` e `ARCHIVIATO`, attraverso il vincolo CHECK `ck_promemoria_stato`.
-- Ogni promemoria deve avere almeno una scadenza valorizzata tra `data_scadenza` e `chilometraggio_scadenza`, attraverso il vincolo CHECK `ck_promemoria_almeno_una_scadenza`.
+- `ck_promemoria_stato`.
+- `ck_promemoria_almeno_una_scadenza`.
 
 **Categorie di spesa**
 
-- Il vincolo UNIQUE `uq_categoria_spesa_padre_nome` garantisce l'unicità della combinazione tra `categoria_padre_id` e `nome`.
+- `uq_categoria_spesa_utente_padre_nome`.
 
-L'unicità delle categorie principali, per le quali `categoria_padre_id` è NULL, deve essere controllata anche dal backend. MariaDB consente infatti la presenza di più valori NULL in una colonna coinvolta in un vincolo UNIQUE composto.
+Il vincolo garantisce l'unicità della combinazione di proprietario, categoria padre e nome. I casi che comprendono valori NULL richiedono ulteriori controlli applicativi.
 
 **Integrità referenziale**
 
-Le chiavi esterne garantiscono l'esistenza dei record collegati e applicano le regole di cancellazione definite nel modello:
-
-- VEICOLO verso CONDIVISIONE, VEICOLO_ALIMENTAZIONE, RIFORNIMENTO, SPESA, MANUTENZIONE e PROMEMORIA: `ON DELETE CASCADE`.
-- UTENTE verso VEICOLO: `ON DELETE RESTRICT`.
-- UTENTE verso CONDIVISIONE: `ON DELETE CASCADE`.
-- UTENTE verso RIFORNIMENTO, SPESA, MANUTENZIONE e PROMEMORIA: `ON DELETE RESTRICT`.
-- CATEGORIA_SPESA verso le proprie sottocategorie e verso SPESA: `ON DELETE RESTRICT`.
-- ALIMENTAZIONE verso VEICOLO_ALIMENTAZIONE e RIFORNIMENTO: `ON DELETE RESTRICT`.
+Le chiavi esterne garantiscono l'esistenza dei record collegati e applicano le regole di cancellazione definite nel modello.
 
 ### 5.2 Controlli affidati al backend
 
-Alcune regole non possono essere garantite esclusivamente attraverso i vincoli delle singole colonne o delle chiavi esterne. Devono quindi essere verificate dal backend.
+Alcune regole non possono essere garantite esclusivamente attraverso vincoli sulle singole colonne.
 
 **Veicoli e alimentazioni**
 
 1. Ogni veicolo deve essere associato a un proprietario esistente.
 2. Ogni veicolo deve avere almeno un tipo di alimentazione associato.
-3. Un utente non può essere contemporaneamente proprietario e collaboratore dello stesso veicolo.
+3. Non devono essere associate due volte le stesse alimentazioni.
+4. Le alimentazioni indicate devono esistere.
 
 **Condivisioni e autorizzazioni**
 
-4. L'accettazione di un invito deve portare la condivisione dallo stato `IN_ATTESA` allo stato `ATTIVA`.
-5. La revoca di una collaborazione deve impostare lo stato `REVOCATA`, valorizzare `data_fine` e bloccare immediatamente ulteriori operazioni del collaboratore sul veicolo.
-6. Una collaborazione `REVOCATA` può essere ripristinata entro 30 giorni utilizzando la stessa riga. Il ripristino imposta `stato` ad `ATTIVA`, aggiorna `data_inizio` alla data del ripristino e riporta `data_fine` a NULL.
-7. Gli inviti in stato `IN_ATTESA` possono essere annullati dal proprietario, eliminando la relativa riga.
-8. Gli inviti ancora in attesa scadono automaticamente dopo 30 giorni dalla data di invio. La relativa riga deve essere eliminata e l'invito non deve più poter essere accettato.
-9. Le collaborazioni in stato `REVOCATA` non ripristinate entro 30 giorni devono essere eliminate automaticamente.
-10. Dopo l'eliminazione di una condivisione scaduta, un nuovo invito per la stessa coppia utente-veicolo deve creare una nuova riga in stato `IN_ATTESA`.
-11. Le operazioni dei collaboratori devono rispettare i permessi definiti nella sezione 2.3.1. Il proprietario mantiene i permessi completi sul veicolo; il collaboratore può inserire rifornimenti e modificare esclusivamente i propri rifornimenti, senza poterli eliminare o modificare i dati del veicolo.
-12. L'eliminazione di una condivisione non deve comportare l'eliminazione del veicolo né dei dati a esso associati.
+5. L'accettazione di un invito porta la condivisione da `IN_ATTESA` ad `ATTIVA`.
+6. La revoca porta la condivisione a `REVOCATA` e blocca immediatamente l'accesso.
+7. Una collaborazione revocata può essere ripristinata entro 30 giorni utilizzando la stessa riga.
+8. Gli inviti in attesa possono essere annullati dal proprietario.
+9. Gli inviti in attesa scadono dopo 30 giorni e devono essere eliminati.
+10. Le collaborazioni revocate non ripristinate entro 30 giorni devono essere eliminate.
+11. Dopo l'eliminazione di una condivisione scaduta è possibile inviare un nuovo invito.
+12. Il collaboratore può modificare esclusivamente i propri rifornimenti e le proprie spese.
+13. Il collaboratore non può eliminare rifornimenti.
+14. Il collaboratore non può modificare o eliminare il veicolo.
 
 **Rifornimenti**
 
-13. Ogni rifornimento deve riferirsi a un veicolo, a un utente e a un tipo di alimentazione esistenti.
-14. La quantità e l'unità di misura devono rispettare le regole previste per la tipologia di alimentazione.
-15. Per le alimentazioni non elettriche, `tipo_ricarica` deve essere NULL. Per l'alimentazione `ELETTRICO` può essere NULL oppure assumere i valori `CASA` e `COLONNINA`.
-16. Il backend deve verificare la coerenza tra il tipo di alimentazione del rifornimento e le caratteristiche del veicolo.
-17. Il chilometraggio deve essere coerente con i dati registrati. La specifica completa delle regole per la gestione di eventuali correzioni del chilometraggio dovrà essere definita in una fase successiva.
+15. Ogni rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
+16. L'alimentazione deve essere associata al veicolo.
+17. Le alimentazioni non elettriche richiedono la quantità.
+18. Le alimentazioni elettriche possono essere registrate senza quantità.
+19. L'unità di misura deve essere coerente con l'alimentazione.
+20. Il tipo di ricarica deve rispettare le regole previste per l'alimentazione elettrica.
+21. Il chilometraggio deve rispettare le regole applicative.
 
 **Categorie di spesa**
 
-18. La gerarchia delle categorie deve rispettare la profondità massima di due livelli: categoria principale e sottocategoria.
-19. I nomi delle categorie principali devono essere univoci.
-20. Le sottocategorie devono avere un nome univoco all'interno della stessa categoria principale.
+22. La gerarchia deve rispettare la profondità massima di due livelli.
+23. I nomi devono essere univoci nell'ambito dello stesso utente e della stessa categoria padre.
+24. Non è consentito creare sottocategorie di categorie personali appartenenti ad altri utenti.
+25. Le categorie predefinite possono essere utilizzate da tutti gli utenti.
 
-### 5.3 Processi automatici per le condivisioni
+### 5.3 Processi automatici
 
-La gestione delle scadenze delle condivisioni richiede un processo periodico automatico eseguito dal backend.
+Il backend dovrà eseguire un processo periodico per eliminare:
 
-Il processo dovrà individuare ed eliminare:
+- Inviti `IN_ATTESA` inviati da oltre 30 giorni.
+- Collaborazioni `REVOCATA` da oltre 30 giorni.
 
-- Le righe CONDIVISIONE in stato `IN_ATTESA` con `data_invito` antecedente a 30 giorni.
-- Le righe CONDIVISIONE in stato `REVOCATA` con `data_fine` antecedente a 30 giorni.
+Il processo deve eliminare esclusivamente le righe della tabella CONDIVISIONE.
 
-Il processo deve eliminare esclusivamente le righe della tabella CONDIVISIONE, senza propagare la cancellazione ai veicoli o ai dati associati.
-
-La tecnologia da utilizzare per l'esecuzione periodica del processo sarà definita durante l'implementazione del backend.
-
-### 5.4 Stato di implementazione dei vincoli
-
-I vincoli CHECK, UNIQUE e le chiavi esterne descritti in questa sezione sono già stati definiti nei modelli ORM e sottoposti a verifiche strutturali.
-
-Sono stati verificati:
-
-- La presenza delle dieci entità ORM.
-- La configurazione delle relazioni tra i modelli.
-- Le chiavi primarie e i vincoli di unicità.
-- I vincoli CHECK relativi agli stati, ai valori ammessi e ai campi numerici.
-- La nullabilità delle colonne.
-- I tipi e la precisione dei campi numerici.
-- Le 16 chiavi esterne e le rispettive regole `ON DELETE`.
-
-I controlli applicativi descritti nella sezione 5.2 e il processo periodico descritto nella sezione 5.3 dovranno essere realizzati e verificati durante lo sviluppo del backend.
-
-La generazione e l'applicazione della prima migrazione Alembic saranno effettuate dopo il completamento e la verifica dell'allineamento tra modello dati, modelli ORM e documentazione.
+La tecnologia utilizzata per il processo periodico deve ancora essere definita.
 
 ## 6. Decisioni progettuali
 
-Le seguenti decisioni sono state adottate durante la progettazione di CarbuLog e costituiscono i riferimenti per la realizzazione del database, del backend e dell'applicazione Android.
+### 6.1 Utenti e condivisioni
 
-### 6.1 Utenti e condivisione dei veicoli
-
-- Il proprietario di un veicolo viene identificato direttamente tramite l'attributo `proprietario_id` della tabella VEICOLO.
-- La condivisione dei veicoli viene gestita tramite la tabella CONDIVISIONE.
+- Il proprietario è identificato tramite `VEICOLO.proprietario_id`.
+- La condivisione è gestita tramite CONDIVISIONE.
 - È previsto esclusivamente il ruolo `COLLABORATORE`.
-- Il proprietario mantiene tutti i permessi sul proprio veicolo.
-- Il collaboratore può visualizzare il veicolo, i rifornimenti e le statistiche, inserire rifornimenti e modificare esclusivamente quelli da lui registrati.
-- Il collaboratore non può eliminare rifornimenti, modificare i dati del veicolo, eliminare il veicolo, invitare altri utenti o revocare collaborazioni.
-- Il backend è responsabile dei controlli di autorizzazione.
-- Gli stati ammessi per una condivisione sono `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
-- L'accettazione di un invito porta la condivisione da `IN_ATTESA` ad `ATTIVA`.
-- La revoca di una collaborazione blocca immediatamente l'accesso del collaboratore alle operazioni sul veicolo e imposta lo stato `REVOCATA`.
-- Una collaborazione revocata può essere ripristinata entro 30 giorni.
-- Il ripristino riutilizza la stessa riga della tabella CONDIVISIONE, aggiorna `data_inizio` alla data del ripristino e azzera `data_fine`.
-- La data di invio dell'invito viene registrata in `data_invito` e non viene modificata durante l'accettazione o il ripristino.
-- Gli inviti in attesa possono essere annullati dal proprietario, eliminando la relativa riga.
-- Gli inviti in stato `IN_ATTESA` scadono automaticamente dopo 30 giorni dall'invio e vengono eliminati.
-- È previsto un vincolo di unicità sulla coppia `utente_id` e `veicolo_id`, valido per tutti gli stati della condivisione finché la relativa riga esiste.
-- Dopo 30 giorni senza ripristino, la riga di una collaborazione revocata viene eliminata definitivamente.
-- Un nuovo invito successivo all'eliminazione della precedente riga crea una nuova condivisione in stato `IN_ATTESA`.
-- L'eliminazione della condivisione non elimina il veicolo né i dati registrati su di esso.
+- Gli stati sono `IN_ATTESA`, `ATTIVA` e `REVOCATA`.
+- La coppia utente-veicolo è univoca finché esiste la riga.
+- Gli inviti in attesa scadono dopo 30 giorni.
+- Le collaborazioni revocate possono essere ripristinate entro 30 giorni.
+- La rimozione della condivisione non elimina i dati del veicolo.
 
 ### 6.2 Veicoli e alimentazioni
 
-- Le tipologie di alimentazione sono gestite attraverso una tabella dedicata, ALIMENTAZIONE.
+- Le alimentazioni sono gestite tramite una tabella dedicata.
 - Il valore convenzionale `ELETTRICO` identifica l'alimentazione elettrica.
-- Un veicolo può utilizzare più tipologie di alimentazione.
-- Ogni veicolo deve essere associato ad almeno una tipologia di alimentazione.
-- I dati obbligatori del veicolo sono nome personalizzato, marca, modello e almeno un tipo di alimentazione.
+- Un veicolo può avere più alimentazioni.
+- Ogni veicolo deve avere almeno un'alimentazione.
+- Nome personalizzato, marca, modello e almeno un'alimentazione sono obbligatori.
 - Gli altri dati del veicolo sono facoltativi.
 
-### 6.3 Rifornimenti e ricariche elettriche
+### 6.3 Rifornimenti e ricariche
 
-- RIFORNIMENTO gestisce sia i rifornimenti tradizionali sia le ricariche elettriche.
+- RIFORNIMENTO gestisce carburanti e ricariche elettriche.
 - L'importo totale rappresenta sempre il valore effettivamente pagato.
-- La quantità e il prezzo unitario possono essere facoltativi, secondo le regole previste per la tipologia di alimentazione.
-- Per le ricariche elettriche è possibile registrare anche soltanto l'importo totale, senza indicare la quantità in kWh.
-- Il campo `tipo_ricarica` è utilizzato esclusivamente per l'alimentazione `ELETTRICO` e può assumere i valori `CASA` e `COLONNINA`, oppure essere NULL.
-- Per le altre tipologie di alimentazione, `tipo_ricarica` deve essere NULL.
-- Il chilometraggio del veicolo è obbligatorio per ogni rifornimento; il chilometraggio dell'ultimo rifornimento è facoltativo.
-- L'applicazione può calcolare la distanza percorsa tra due rifornimenti, ma il risultato può essere modificato manualmente.
-- Non viene mantenuto uno storico dettagliato delle modifiche ai rifornimenti.
-- Non viene utilizzata una tabella AUDIT_LOG.
-- Non vengono memorizzate coordinate GPS o fotografie dei rifornimenti.
+- La quantità può essere omessa per le ricariche elettriche.
+- Il prezzo unitario è facoltativo.
+- Il tipo di ricarica è utilizzato esclusivamente per l'alimentazione elettrica.
+- Il chilometraggio del veicolo è obbligatorio.
+- Non viene mantenuto uno storico dettagliato delle modifiche.
+- Non vengono memorizzate coordinate GPS o fotografie.
 
 ### 6.4 Spese, manutenzioni e promemoria
 
-- Le spese sono associate a un veicolo, a un utente e a una categoria.
-- Le categorie di spesa possono essere organizzate su un massimo di due livelli: categoria principale e sottocategoria.
-- I nomi delle categorie devono essere univoci all'interno dello stesso livello gerarchico e dello stesso genitore.
-- Le categorie principali devono avere nomi univoci; il relativo controllo viene effettuato dal backend.
-- Le manutenzioni possono contenere informazioni facoltative, tra cui tipologia, descrizione, data, chilometraggio, costo e prossima scadenza.
-- I promemoria possono avere una scadenza temporale, una scadenza basata sul chilometraggio oppure entrambe.
-- Ogni promemoria deve avere almeno una delle due scadenze valorizzata.
-- Gli stati ammessi per un promemoria sono `ATTIVO`, `COMPLETATO` e `ARCHIVIATO`.
+- Le spese sono associate a veicolo, utente e categoria.
+- Le categorie possono essere predefinite o personalizzate.
+- Le categorie personalizzate appartengono all'utente che le crea.
+- Le categorie possono avere al massimo due livelli.
+- Le manutenzioni possono contenere dati facoltativi.
+- I promemoria possono avere una scadenza temporale, chilometrica o entrambe.
+- Ogni promemoria deve avere almeno una scadenza.
+- Gli stati dei promemoria sono `ATTIVO`, `COMPLETATO` e `ARCHIVIATO`.
 
-### 6.5 Precisione e vincoli numerici
+### 6.5 Precisione numerica
 
-- Gli importi di RIFORNIMENTO e SPESA vengono memorizzati con due cifre decimali.
-- I costi di MANUTENZIONE vengono memorizzati con due cifre decimali.
-- Le quantità dei rifornimenti vengono memorizzate con tre cifre decimali.
-- I prezzi unitari dei rifornimenti vengono memorizzati con quattro cifre decimali.
-- Il campo `km_ultimo_rifornimento` viene memorizzato con tre cifre decimali.
-- Gli importi, le quantità e i prezzi unitari non possono assumere valori negativi.
-- I costi delle manutenzioni non possono essere negativi quando valorizzati.
+- Importi di rifornimenti e spese: due cifre decimali.
+- Costi delle manutenzioni: due cifre decimali.
+- Quantità dei rifornimenti: tre cifre decimali.
+- Prezzi unitari: quattro cifre decimali.
+- Chilometraggio precedente: tre cifre decimali.
+- Gli importi, le quantità e i prezzi unitari non possono essere negativi.
 
-### 6.6 Integrità referenziale e cancellazione dei dati
+### 6.6 Integrità referenziale
 
-- L'eliminazione di un veicolo comporta l'eliminazione delle relative condivisioni, alimentazioni associate, spese, manutenzioni, promemoria e rifornimenti.
-- L'eliminazione di un utente proprietario di veicoli viene impedita tramite `ON DELETE RESTRICT`.
-- L'eliminazione di un utente che ha registrato dati viene impedita finché esistono registrazioni associate a tale utente.
-- L'eliminazione di un utente comporta l'eliminazione delle sue righe di CONDIVISIONE.
+- L'eliminazione di un veicolo elimina i dati dipendenti previsti dal modello.
+- L'eliminazione di un utente proprietario di veicoli viene impedita.
+- L'eliminazione di un utente autore di registrazioni viene impedita finché esistono dati associati.
+- L'eliminazione di una condivisione non elimina i dati del veicolo.
 - L'eliminazione di una categoria viene impedita se presenta sottocategorie o spese associate.
-- L'eliminazione di un tipo di alimentazione viene impedita se è utilizzato da un veicolo o da un rifornimento.
-- La cancellazione di un account utente sarà gestita attraverso una procedura specifica, da definire durante lo sviluppo applicativo.
-
-Le regole di cancellazione sono implementate mediante le politiche `ON DELETE CASCADE` e `ON DELETE RESTRICT` definite sulle chiavi esterne.
+- L'eliminazione di un'alimentazione viene impedita se è utilizzata da un veicolo o da un rifornimento.
 
 ## 7. Aspetti ancora da definire
 
-La progettazione del modello dati e la realizzazione dei modelli ORM hanno permesso di definire gran parte delle regole strutturali e dei vincoli del database.
+Restano da approfondire:
 
-Restano tuttavia alcuni aspetti da approfondire e completare durante le successive fasi di sviluppo.
+- La tecnologia per l'esecuzione periodica della pulizia delle condivisioni.
+- L'elenco iniziale delle alimentazioni e delle relative unità di misura.
+- Le regole complete per la correzione dei chilometraggi.
+- Le regole di gestione delle scadenze chilometriche delle manutenzioni.
+- Le modalità di gestione delle notifiche e dei promemoria.
+- I permessi dei collaboratori per manutenzioni e promemoria.
+- La procedura di cancellazione di un account utente.
 
-### 7.1 Gestione delle condivisioni
+Questi aspetti non modificano le decisioni già adottate, salvo successive revisioni progettuali.
 
-- Definizione della tecnologia da utilizzare per l'esecuzione periodica del processo automatico che elimina gli inviti `IN_ATTESA` scaduti e le collaborazioni `REVOCATA` da oltre 30 giorni.
+## 8. Stato dell'implementazione
 
-### 7.2 Alimentazioni
+### 8.1 Modelli ORM
 
-- Definizione dell'elenco iniziale delle tipologie di alimentazione da inserire nella tabella ALIMENTAZIONE e delle rispettive unità di misura predefinite.
-
-### 7.3 Rifornimenti e chilometraggio
-
-- Definizione delle regole applicative per la gestione delle correzioni del chilometraggio, soprattutto quando viene modificato un rifornimento precedente.
-- Definizione dei controlli di coerenza tra il chilometraggio dei diversi rifornimenti e quello registrato per il veicolo.
-
-### 7.4 Manutenzioni e promemoria
-
-- Approfondimento della gestione delle scadenze basate sul chilometraggio per gli interventi di manutenzione.
-- Definizione delle modalità con cui l'applicazione segnala e gestisce i promemoria in prossimità delle rispettive scadenze.
-
-### 7.5 Gestione degli account
-
-- Definizione della procedura specifica per la cancellazione di un account utente, considerando i vincoli di integrità referenziale e i dati associati all'utente.
-
-Gli aspetti sopra elencati non modificano le decisioni già adottate per il modello dati e i vincoli ORM, salvo eventuali successive revisioni progettuali.
-
-## 8. Stato dell'implementazione e attività successive
-
-Il modello dati descritto in questo documento è stato tradotto in classi ORM utilizzando SQLAlchemy 2.
-
-### 8.1 Modelli ORM realizzati
-
-Sono state implementate le seguenti dieci entità:
+Sono state implementate le seguenti entità:
 
 1. UTENTE
 2. VEICOLO
@@ -1027,51 +820,83 @@ Sono state implementate le seguenti dieci entità:
 8. SPESA
 9. MANUTENZIONE
 10. PROMEMORIA
+11. SESSIONE
 
-Per ciascun modello sono stati definiti gli attributi, i tipi di dato, la nullabilità, le chiavi primarie, le chiavi esterne e i vincoli previsti dal modello progettuale.
+I modelli sono organizzati nella directory:
 
-Sono state inoltre configurate le relazioni tra i modelli e le relative regole di integrità referenziale.
+`backend/app/models/`
 
-### 8.2 Configurazione e verifiche ORM
+Sono stati definiti attributi, tipi di dato, nullabilità, chiavi primarie, chiavi esterne, vincoli e relazioni ORM.
 
-I modelli ORM sono stati sottoposti a verifiche strutturali che hanno riguardato:
+### 8.2 Verifiche ORM
 
-- Caricamento di tutte le entità.
-- Configurazione delle relazioni e dei mapper SQLAlchemy.
-- Verifica delle chiavi primarie e dei vincoli UNIQUE.
-- Verifica dei vincoli CHECK.
-- Verifica della nullabilità delle colonne.
-- Verifica dei tipi numerici e della relativa precisione.
-- Verifica delle chiavi esterne e delle regole `ON DELETE`.
-- Verifica dei valori predefiniti e dei comportamenti di aggiornamento automatico.
+Sono state completate verifiche relative a:
 
-Le verifiche strutturali sono state completate con esito positivo.
+- Caricamento dei modelli.
+- Configurazione dei mapper SQLAlchemy.
+- Chiavi primarie e vincoli UNIQUE.
+- Vincoli CHECK.
+- Nullabilità delle colonne.
+- Tipi numerici e precisioni.
+- Chiavi esterne e regole di cancellazione.
+- Valori predefiniti e comportamenti di aggiornamento.
 
-### 8.3 Configurazione di Alembic
+### 8.3 Migrazioni Alembic
 
-Alembic è stato inizializzato e configurato per utilizzare i metadati dei modelli SQLAlchemy.
+Alembic è configurato per utilizzare i metadati dei modelli SQLAlchemy.
 
-La configurazione prevede:
+La cronologia delle migrazioni attualmente presente è:
 
-- Recupero dell'URL di connessione al database dalla configurazione del backend.
-- Utilizzo di `Base.metadata` come riferimento per il rilevamento delle strutture ORM.
-- Abilitazione del confronto dei tipi di dato tramite `compare_type=True`.
-- Esecuzione dei comandi Alembic all'interno del container Docker del backend.
+| Revisione | Descrizione |
+|---|---|
+| `7bfc4855ccda` | Schema iniziale |
+| `15ff6e585e0b` | Aggiunta proprietario alle categorie |
+| `1dac9c7d0b7a` | Aggiornamento vincolo UNIQUE categorie |
+| `4d3adddf24f2` | Descrizione spesa nullable |
+| `4277724c6cec` | Aggiornamento collation nome categoria |
+| `f60067209394` | Aggiunta sessioni utente |
 
-La connessione tra Alembic e il database MariaDB è stata verificata. Non è ancora stata generata né applicata una migrazione iniziale.
+La revisione corrente del database è:
 
-### 8.4 Attività successive
+`f60067209394 (head)`
 
-Le successive attività previste sono:
+La verifica Alembic ha restituito:
 
-1. Completamento della verifica di coerenza tra documentazione, modello ER e modelli ORM.
-2. Eventuali correzioni dei modelli ORM conseguenti alla verifica.
-3. Generazione della prima migrazione Alembic.
-4. Revisione del file di migrazione generato e verifica delle tabelle, delle chiavi esterne e dei vincoli.
-5. Applicazione della migrazione al database MariaDB.
-6. Verifica della struttura effettivamente creata nel database.
-7. Implementazione dei controlli applicativi, delle autorizzazioni e delle transizioni degli stati delle condivisioni.
-8. Implementazione del processo periodico di eliminazione delle condivisioni scadute.
-9. Realizzazione dei test automatici per verificare il comportamento del database e del backend.
+`No new upgrade operations detected.`
 
-La prima migrazione dovrà essere generata soltanto dopo aver completato e verificato l'allineamento tra documentazione, modello dati e modelli ORM.
+Questo risultato conferma che Alembic non rileva differenze tra i metadati ORM e lo schema MariaDB.
+
+### 8.4 Verifica del database
+
+La struttura delle tabelle è stata verificata attraverso MariaDB.
+
+Sono state controllate direttamente le definizioni delle tabelle, le colonne, le chiavi primarie, le chiavi esterne, i vincoli e gli indici.
+
+Per le tabelle VEICOLO, ALIMENTAZIONE e VEICOLO_ALIMENTAZIONE è stata verificata la corrispondenza tra struttura MariaDB e modelli ORM.
+
+La verifica globale dei modelli e dello schema è stata completata con `alembic check`, che non ha rilevato nuove operazioni di migrazione.
+
+### 8.5 Test
+
+Il backend dispone di test automatici per autenticazione, rifornimenti, categorie di spesa, spese e veicoli.
+
+L'ultima esecuzione completa della suite ha restituito:
+
+`278 passed, 1 warning`
+
+Il warning riguarda una deprecazione relativa all'utilizzo di `httpx` con `starlette.testclient` e non ha impedito il superamento dei test.
+
+### 8.6 Attività successive
+
+Le attività successive comprendono:
+
+1. Implementazione del modulo Condivisioni.
+2. Implementazione dei moduli Manutenzioni e Promemoria.
+3. Implementazione delle statistiche.
+4. Progettazione e implementazione della sincronizzazione con Android.
+5. Aggiornamento continuo della documentazione.
+6. Estensione dei test automatici.
+
+La documentazione deve essere aggiornata insieme alle modifiche del modello ORM, delle migrazioni e del backend.
+
+**Stato del documento:** aggiornato al 20 dicembre 2026.
