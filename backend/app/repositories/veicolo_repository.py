@@ -1,4 +1,5 @@
-from sqlalchemy import delete, exists, or_, select
+from sqlalchemy import exists, or_, select
+from sqlalchemy import delete as sql_delete
 from sqlalchemy.orm import Session
 
 from app.models.alimentazione import Alimentazione
@@ -95,7 +96,7 @@ def set_alimentazioni(
     veicolo_id: int,
     alimentazione_ids: list[int]
 ) -> None:
-    statement = delete(VeicoloAlimentazione).where(
+    statement = sql_delete(VeicoloAlimentazione).where(
         VeicoloAlimentazione.veicolo_id == veicolo_id
     )
 
