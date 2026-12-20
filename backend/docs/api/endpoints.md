@@ -1108,7 +1108,24 @@ Il vincolo UNIQUE del database è definito sui campi `utente_id`, `categoria_pad
 
 Il confronto dei nomi è configurato per essere case-insensitive e accent-sensitive. Il service gestisce inoltre la rimozione degli spazi esterni dal nome prima del salvataggio.
 
-**Stato dell'implementazione:** schema, repository, service e test implementati. Non è ancora disponibile un endpoint REST per la gestione delle categorie.
+**Stato dell'implementazione:** schema, repository, service, router REST e test implementati.
+
+#### Endpoint REST
+
+Router: `app/api/routers/categorie_spesa.py`
+
+| Metodo | Endpoint | Descrizione | Risposta |
+|---|---|---|---|
+| GET | `/api/categorie-spesa` | Restituisce le categorie predefinite e quelle personali dell'utente autenticato | `200 OK` |
+| POST | `/api/categorie-spesa` | Crea una nuova categoria o sottocategoria personale | `201 Created` |
+
+**Autorizzazione:**
+- Entrambi gli endpoint richiedono autenticazione tramite Bearer Token.
+- Le categorie predefinite sono consultabili da tutti gli utenti autenticati.
+- Ogni utente visualizza le proprie categorie personali, non quelle degli altri utenti.
+- Le nuove categorie vengono associate automaticamente all'utente autenticato.
+- Non è possibile creare sottocategorie di categorie personali appartenenti ad altri utenti.
+- La gerarchia è limitata a due livelli.
 
 ### 7.8 Spesa
 
@@ -1193,7 +1210,26 @@ Il service verifica:
 
 Le operazioni di creazione, modifica ed eliminazione vengono gestite attraverso transazioni. In caso di errore il service esegue il rollback.
 
-**Stato dell'implementazione:** schemi, repository, service e test implementati. Non sono ancora disponibili gli endpoint REST corrispondenti.
+#### Endpoint REST
+
+Router: `app/api/routers/spese.py`
+
+| Metodo | Endpoint | Descrizione | Risposta |
+|---|---|---|---|
+| GET | `/api/veicoli/{veicolo_id}/spese` | Restituisce tutte le spese associate al veicolo | `200 OK` |
+| POST | `/api/veicoli/{veicolo_id}/spese` | Registra una nuova spesa per il veicolo | `201 Created` |
+| PATCH | `/api/veicoli/{veicolo_id}/spese/{spesa_id}` | Modifica una spesa esistente | `200 OK` |
+| DELETE | `/api/veicoli/{veicolo_id}/spese/{spesa_id}` | Elimina una spesa | `204 No Content` |
+
+**Autorizzazione:**
+
+Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
+
+- Il proprietario del veicolo può visualizzare, creare, modificare ed eliminare tutte le spese.
+- Il collaboratore può visualizzare tutte le spese e crearne di nuove.
+- Il collaboratore può modificare ed eliminare esclusivamente le proprie spese.
+- Un utente senza accesso al veicolo non può consultare o modificare le relative spese.
+- Le categorie predefinite e quelle personali dell'utente possono essere utilizzate per registrare una spesa, nel rispetto delle regole di accesso alle categorie.
 
 ## 8. Stato degli schemi, repository, service ed endpoint
 
@@ -1221,8 +1257,8 @@ Lo stato attuale dei livelli applicativi è il seguente:
 | Alimentazione | Implementati | Da implementare | Da implementare | Da implementare |
 | Condivisione | Implementati | Modello ORM disponibile | Da implementare | Da implementare |
 | Rifornimento | Implementati | Implementato | Implementato e testato | Implementati |
-| Categoria di spesa | Implementati | Implementato | Implementato e testato | Da implementare |
-| Spesa | Implementati | Implementato | Implementato e testato | Da implementare |
+| Categoria di spesa | Implementati | Implementato | Implementato e testato | Implementati e testati |
+| Spesa | Implementati | Implementato | Implementato e testato | Implementati e testati |
 
 Sono inoltre presenti gli endpoint di controllo:
 
@@ -1244,13 +1280,23 @@ Gli endpoint per i rifornimenti attualmente disponibili sono:
 - `PATCH /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 - `DELETE /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 
+Gli endpoint per le categorie di spesa attualmente disponibili sono:
+
+- `GET /api/categorie-spesa`
+- `POST /api/categorie-spesa`
+
+Gli endpoint per le spese attualmente disponibili sono:
+
+- `GET /api/veicoli/{veicolo_id}/spese`
+- `POST /api/veicoli/{veicolo_id}/spese`
+- `PATCH /api/veicoli/{veicolo_id}/spese/{spesa_id}`
+- `DELETE /api/veicoli/{veicolo_id}/spese/{spesa_id}`
+
 Devono ancora essere progettati e realizzati:
 
 - Gli endpoint CRUD per i veicoli.
 - Gli endpoint per la consultazione delle alimentazioni.
 - Gli endpoint per la gestione degli inviti e delle condivisioni.
-- Gli endpoint per la gestione delle categorie di spesa.
-- Gli endpoint per la gestione delle spese.
 - Gli endpoint per la gestione delle manutenzioni.
 - Gli endpoint per la gestione dei promemoria.
 - Gli endpoint per la consultazione delle statistiche.
