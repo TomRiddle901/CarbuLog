@@ -141,19 +141,21 @@ La revoca imposta:
 
 Una collaborazione revocata può essere ripristinata entro 30 giorni. Il ripristino riutilizza la stessa riga, imposta nuovamente `stato = ATTIVA`, aggiorna `data_inizio` e azzera `data_fine`.
 
+`data_invito` rimane invariata durante il ripristino.
+
 Non viene conservato uno storico dei precedenti periodi di attivazione e revoca.
 
 #### 2.3.4 Annullamento e scadenza degli inviti
 
 Il proprietario può annullare un invito ancora in stato `IN_ATTESA`, eliminando la relativa riga.
 
-Gli inviti in attesa scadono automaticamente dopo 30 giorni dalla data di invio. Alla scadenza la riga viene eliminata.
+Gli inviti in attesa scadono dopo 30 giorni dalla data di invio. Alla scadenza la riga viene eliminata.
 
 Anche le collaborazioni in stato `REVOCATA` vengono eliminate se non ripristinate entro 30 giorni dalla revoca.
 
 Dopo l'eliminazione della riga è possibile inviare un nuovo invito alla stessa coppia utente-veicolo.
 
-La pulizia automatica delle righe scadute richiede un processo periodico del backend, la cui tecnologia deve ancora essere definita.
+La verifica e la pulizia delle righe scadute sono attualmente gestite dal service delle condivisioni durante le operazioni pertinenti. Non è ancora stato implementato un processo periodico dedicato.
 
 #### 2.3.5 Permessi
 
@@ -161,22 +163,23 @@ La pulizia automatica delle righe scadute richiede un processo periodico del bac
 
 - Visualizza il veicolo e i relativi dati.
 - Inserisce, modifica ed elimina qualsiasi rifornimento.
-- Inserisce, modifica ed elimina le spese secondo le regole del modulo Spese.
+- Inserisce, modifica ed elimina tutte le spese.
+- Inserisce, modifica ed elimina tutte le manutenzioni.
+- Gestisce le condivisioni.
 - Modifica i dati del veicolo.
 - Elimina il veicolo.
-- Gestisce le condivisioni.
 
 **Collaboratore:**
 
-- Visualizza il veicolo, i rifornimenti, le spese e le statistiche disponibili.
-- Inserisce rifornimenti e spese.
-- Modifica esclusivamente i propri rifornimenti e le proprie spese.
-- Può eliminare esclusivamente le proprie spese.
+- Visualizza il veicolo, i rifornimenti, le spese, le manutenzioni e le statistiche disponibili.
+- Inserisce rifornimenti, spese e manutenzioni.
+- Modifica esclusivamente i propri rifornimenti, le proprie spese e le proprie manutenzioni.
+- Può eliminare esclusivamente le proprie spese e le proprie manutenzioni.
 - Non può eliminare rifornimenti.
 - Non può modificare o eliminare il veicolo.
 - Non può gestire gli inviti e le condivisioni.
 
-I permessi relativi a manutenzioni e promemoria non sono ancora definiti e non vengono specificati in questo documento.
+I permessi relativi ai promemoria non sono ancora definiti e non vengono specificati in questo documento.
 
 I controlli di autorizzazione sono responsabilità del backend.
 
@@ -463,27 +466,86 @@ Il backend verifica inoltre che la categoria sia predefinita oppure personale e 
 
 ### 2.9 MANUTENZIONE
 
-Contiene gli interventi di manutenzione effettuati sui veicoli.
+Contiene gli interventi di manutenzione già effettuati sui veicoli.
+
+Ogni manutenzione è associata a un veicolo e all'utente che ha registrato l'intervento.
 
 | Attributo | Tipo logico | Vincoli | Descrizione |
 |---|---|---|---|
 | `id_manutenzione` | INT | PK | Identificativo |
 | `veicolo_id` | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
 | `utente_id` | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente autore |
-| `tipo` | VARCHAR | NULL | Tipologia |
-| `descrizione` | VARCHAR | NULL | Descrizione |
-| `data_intervento` | DATE | NULL | Data dell'intervento |
-| `chilometraggio` | INT | NULL | Chilometraggio |
-| `costo` | DECIMAL(12,2) | NULL, CHECK >= 0 | Costo |
+| `tipo` | VARCHAR(100) | NOT NULL | Tipologia dell'intervento |
+| `descrizione` | TEXT | NOT NULL | Descrizione dell'intervento |
+| `data_intervento` | DATE | NOT NULL | Data dell'intervento |
+| `chilometraggio` | INT | NULL | Chilometraggio al momento dell'intervento |
+| `costo` | DECIMAL(12,2) | NULL, CHECK >= 0 | Costo dell'intervento |
 | `prossima_scadenza` | DATE | NULL | Data della prossima scadenza |
+| `prossimo_chilometraggio` | INT | NULL | Chilometraggio della prossima scadenza |
+
+#### 2.9.1 Tipologia e descrizione
+
+Il campo `tipo` è un testo libero con lunghezza massima di 100 caratteri.
+
+Può identificare, ad esempio:
+
+- Tagliando.
+- Cambio pneumatici.
+- Sostituzione delle pastiglie dei freni.
+- Revisione.
+- Riparazione.
+
+La descrizione è obbligatoria e consente di registrare ulteriori informazioni sull'intervento.
+
+#### 2.9.2 Data, chilometraggio e costo
+
+La data dell'intervento è obbligatoria.
+
+Il chilometraggio e il costo sono facoltativi.
 
 Il costo, quando valorizzato, non può essere negativo. Il modello ORM definisce il vincolo CHECK `ck_manutenzione_costo_non_negativo`.
 
-L'eliminazione del veicolo comporta l'eliminazione degli interventi associati.
+Il costo viene memorizzato con due cifre decimali.
 
-L'eliminazione dell'utente autore viene impedita finché esistono interventi a lui associati.
+#### 2.9.3 Scadenze
 
-I permessi dei collaboratori relativi alle manutenzioni devono ancora essere definiti.
+La manutenzione può contenere due informazioni indipendenti:
+
+- `prossima_scadenza`: data della prossima scadenza.
+- `prossimo_chilometraggio`: chilometraggio previsto per il prossimo intervento.
+
+Entrambi i campi sono nullable.
+
+È possibile valorizzare soltanto la data, soltanto il chilometraggio, entrambi oppure nessuno dei due.
+
+Le scadenze descrivono informazioni associate a un intervento già effettuato. Non generano automaticamente record nella tabella PROMEMORIA.
+
+I promemoria vengono creati separatamente dall'utente.
+
+#### 2.9.4 Autorizzazioni
+
+**Proprietario:**
+
+- Visualizza tutte le manutenzioni del veicolo.
+- Crea nuove manutenzioni.
+- Modifica qualsiasi manutenzione.
+- Elimina qualsiasi manutenzione.
+
+**Collaboratore:**
+
+- Visualizza tutte le manutenzioni del veicolo.
+- Crea nuove manutenzioni.
+- Modifica esclusivamente le manutenzioni da lui create.
+- Elimina esclusivamente le manutenzioni da lui create.
+
+L'autore viene identificato tramite `utente_id`.
+
+I controlli di autorizzazione vengono effettuati dal backend.
+
+#### 2.9.5 Vincoli di cancellazione
+
+- L'eliminazione di un veicolo elimina le manutenzioni associate (`ON DELETE CASCADE`).
+- L'eliminazione dell'utente autore viene impedita finché esistono manutenzioni associate (`ON DELETE RESTRICT`).
 
 ### 2.10 PROMEMORIA
 
@@ -545,7 +607,7 @@ Il rinnovo comporta la sostituzione dell'hash precedente con quello del nuovo re
 
 Il logout valorizza `data_revoca`.
 
-La durata predefinita della sessione è di 30 giorni.
+La durata predefinita del refresh token è di 30 giorni.
 
 ## 3. Relazioni tra le entità
 
@@ -630,6 +692,10 @@ Le relazioni tra le entità prevedono le seguenti regole:
 
 L'eliminazione di una condivisione non comporta l'eliminazione del veicolo né dei relativi dati.
 
+Le righe di RIFORNIMENTO, SPESA, MANUTENZIONE e PROMEMORIA non dipendono dalla riga CONDIVISIONE. La loro conservazione non viene modificata dall'accettazione, dalla revoca o dall'eliminazione di una condivisione.
+
+Le statistiche sono derivate dai dati storici e non dipendono dalla presenza di una condivisione attiva.
+
 Le foreign key che non specificano un'azione `ON DELETE` esplicita utilizzano il comportamento predefinito di MariaDB/InnoDB, equivalente a `RESTRICT`/`NO ACTION`.
 
 ## 5. Vincoli di integrità e controlli applicativi
@@ -692,41 +758,50 @@ Alcune regole non possono essere garantite esclusivamente attraverso vincoli sul
 5. L'accettazione di un invito porta la condivisione da `IN_ATTESA` ad `ATTIVA`.
 6. La revoca porta la condivisione a `REVOCATA` e blocca immediatamente l'accesso.
 7. Una collaborazione revocata può essere ripristinata entro 30 giorni utilizzando la stessa riga.
-8. Gli inviti in attesa possono essere annullati dal proprietario.
-9. Gli inviti in attesa scadono dopo 30 giorni e devono essere eliminati.
-10. Le collaborazioni revocate non ripristinate entro 30 giorni devono essere eliminate.
-11. Dopo l'eliminazione di una condivisione scaduta è possibile inviare un nuovo invito.
-12. Il collaboratore può modificare esclusivamente i propri rifornimenti e le proprie spese.
-13. Il collaboratore non può eliminare rifornimenti.
-14. Il collaboratore non può modificare o eliminare il veicolo.
+8. Il ripristino riattiva immediatamente la collaborazione, aggiorna `data_inizio` e azzera `data_fine`, mantenendo invariata `data_invito`.
+9. Gli inviti in attesa possono essere annullati dal proprietario.
+10. Gli inviti in attesa scadono dopo 30 giorni e devono essere eliminati.
+11. Le collaborazioni revocate non ripristinate entro 30 giorni devono essere eliminate.
+12. Dopo l'eliminazione di una condivisione scaduta è possibile inviare un nuovo invito.
+13. Il collaboratore può modificare esclusivamente i propri rifornimenti, le proprie spese e le proprie manutenzioni.
+14. Il collaboratore non può eliminare rifornimenti.
+15. Il collaboratore non può modificare o eliminare il veicolo.
+16. Il collaboratore può eliminare soltanto le proprie spese e le proprie manutenzioni.
 
 **Rifornimenti**
 
-15. Ogni rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
-16. L'alimentazione deve essere associata al veicolo.
-17. Le alimentazioni non elettriche richiedono la quantità.
-18. Le alimentazioni elettriche possono essere registrate senza quantità.
-19. L'unità di misura deve essere coerente con l'alimentazione.
-20. Il tipo di ricarica deve rispettare le regole previste per l'alimentazione elettrica.
-21. Il chilometraggio deve rispettare le regole applicative.
+17. Ogni rifornimento deve riferirsi a un veicolo, a un utente e a un'alimentazione esistenti.
+18. L'alimentazione deve essere associata al veicolo.
+19. Le alimentazioni non elettriche richiedono la quantità.
+20. Le alimentazioni elettriche possono essere registrate senza quantità.
+21. L'unità di misura deve essere coerente con l'alimentazione.
+22. Il tipo di ricarica deve rispettare le regole previste per l'alimentazione elettrica.
+23. Il chilometraggio deve rispettare le regole applicative.
 
 **Categorie di spesa**
 
-22. La gerarchia deve rispettare la profondità massima di due livelli.
-23. I nomi devono essere univoci nell'ambito dello stesso utente e della stessa categoria padre.
-24. Non è consentito creare sottocategorie di categorie personali appartenenti ad altri utenti.
-25. Le categorie predefinite possono essere utilizzate da tutti gli utenti.
+24. La gerarchia deve rispettare la profondità massima di due livelli.
+25. I nomi devono essere univoci nell'ambito dello stesso utente e della stessa categoria padre.
+26. Non è consentito creare sottocategorie di categorie personali appartenenti ad altri utenti.
+27. Le categorie predefinite possono essere utilizzate da tutti gli utenti.
 
-### 5.3 Processi automatici
+**Manutenzioni**
 
-Il backend dovrà eseguire un processo periodico per eliminare:
+28. Ogni manutenzione deve essere associata a un veicolo accessibile all'utente autenticato.
+29. Il tipo e la descrizione non possono essere vuoti.
+30. Il collaboratore può modificare ed eliminare soltanto le manutenzioni di cui è autore.
+31. Le scadenze temporali e chilometriche possono essere valorizzate indipendentemente.
+32. Le scadenze registrate in una manutenzione non generano automaticamente promemoria.
 
-- Inviti `IN_ATTESA` inviati da oltre 30 giorni.
-- Collaborazioni `REVOCATA` da oltre 30 giorni.
+### 5.3 Gestione delle scadenze delle condivisioni
 
-Il processo deve eliminare esclusivamente le righe della tabella CONDIVISIONE.
+Il backend gestisce la scadenza degli inviti e delle collaborazioni revocate durante le operazioni pertinenti al modulo Condivisioni.
 
-La tecnologia utilizzata per il processo periodico deve ancora essere definita.
+La pulizia viene eseguita su richiesta e non dipende attualmente da un processo periodico dedicato.
+
+La rimozione delle righe scadute deve interessare esclusivamente la tabella CONDIVISIONE.
+
+L'eliminazione di una condivisione non deve modificare o cancellare rifornimenti, spese, manutenzioni, promemoria o dati utilizzati per le statistiche.
 
 ## 6. Decisioni progettuali
 
@@ -739,6 +814,7 @@ La tecnologia utilizzata per il processo periodico deve ancora essere definita.
 - La coppia utente-veicolo è univoca finché esiste la riga.
 - Gli inviti in attesa scadono dopo 30 giorni.
 - Le collaborazioni revocate possono essere ripristinate entro 30 giorni.
+- Il ripristino riattiva immediatamente la collaborazione sulla stessa riga.
 - La rimozione della condivisione non elimina i dati del veicolo.
 
 ### 6.2 Veicoli e alimentazioni
@@ -767,7 +843,12 @@ La tecnologia utilizzata per il processo periodico deve ancora essere definita.
 - Le categorie possono essere predefinite o personalizzate.
 - Le categorie personalizzate appartengono all'utente che le crea.
 - Le categorie possono avere al massimo due livelli.
-- Le manutenzioni possono contenere dati facoltativi.
+- Le manutenzioni registrano interventi già effettuati.
+- Il tipo, la descrizione e la data dell'intervento sono obbligatori.
+- Il chilometraggio e il costo dell'intervento sono facoltativi.
+- Le manutenzioni possono contenere una scadenza temporale, chilometrica, entrambe oppure nessuna.
+- Le scadenze delle manutenzioni non generano automaticamente promemoria.
+- I promemoria sono entità separate e vengono creati esplicitamente.
 - I promemoria possono avere una scadenza temporale, chilometrica o entrambe.
 - Ogni promemoria deve avere almeno una scadenza.
 - Gli stati dei promemoria sono `ATTIVO`, `COMPLETATO` e `ARCHIVIATO`.
@@ -780,6 +861,7 @@ La tecnologia utilizzata per il processo periodico deve ancora essere definita.
 - Prezzi unitari: quattro cifre decimali.
 - Chilometraggio precedente: tre cifre decimali.
 - Gli importi, le quantità e i prezzi unitari non possono essere negativi.
+- Il chilometraggio delle manutenzioni e il prossimo chilometraggio sono interi.
 
 ### 6.6 Integrità referenziale
 
@@ -794,12 +876,12 @@ La tecnologia utilizzata per il processo periodico deve ancora essere definita.
 
 Restano da approfondire:
 
-- La tecnologia per l'esecuzione periodica della pulizia delle condivisioni.
+- La tecnologia per un eventuale processo periodico dedicato alla pulizia delle condivisioni.
 - L'elenco iniziale delle alimentazioni e delle relative unità di misura.
 - Le regole complete per la correzione dei chilometraggi.
-- Le regole di gestione delle scadenze chilometriche delle manutenzioni.
+- Le regole di gestione e notifica delle scadenze chilometriche delle manutenzioni.
 - Le modalità di gestione delle notifiche e dei promemoria.
-- I permessi dei collaboratori per manutenzioni e promemoria.
+- I permessi dei collaboratori per i promemoria.
 - La procedura di cancellazione di un account utente.
 
 Questi aspetti non modificano le decisioni già adottate, salvo successive revisioni progettuali.
@@ -855,10 +937,11 @@ La cronologia delle migrazioni attualmente presente è:
 | `4d3adddf24f2` | Descrizione spesa nullable |
 | `4277724c6cec` | Aggiornamento collation nome categoria |
 | `f60067209394` | Aggiunta sessioni utente |
+| `8043eca604d2` | Aggiunta prossimo chilometraggio alle manutenzioni |
 
 La revisione corrente del database è:
 
-`f60067209394 (head)`
+`8043eca604d2 (head)`
 
 La verifica Alembic ha restituito:
 
@@ -872,17 +955,19 @@ La struttura delle tabelle è stata verificata attraverso MariaDB.
 
 Sono state controllate direttamente le definizioni delle tabelle, le colonne, le chiavi primarie, le chiavi esterne, i vincoli e gli indici.
 
-Per le tabelle VEICOLO, ALIMENTAZIONE e VEICOLO_ALIMENTAZIONE è stata verificata la corrispondenza tra struttura MariaDB e modelli ORM.
+Per la tabella MANUTENZIONE è stata verificata la presenza della colonna `prossimo_chilometraggio`, di tipo INTEGER e nullable.
+
+La migrazione che ha introdotto la colonna è stata applicata correttamente.
 
 La verifica globale dei modelli e dello schema è stata completata con `alembic check`, che non ha rilevato nuove operazioni di migrazione.
 
 ### 8.5 Test
 
-Il backend dispone di test automatici per autenticazione, rifornimenti, categorie di spesa, spese e veicoli.
+Il backend dispone di test automatici per autenticazione, rifornimenti, categorie di spesa, spese, veicoli, condivisioni e manutenzioni.
 
 L'ultima esecuzione completa della suite ha restituito:
 
-`278 passed, 1 warning`
+`351 passed, 1 warning`
 
 Il warning riguarda una deprecazione relativa all'utilizzo di `httpx` con `starlette.testclient` e non ha impedito il superamento dei test.
 
@@ -890,8 +975,8 @@ Il warning riguarda una deprecazione relativa all'utilizzo di `httpx` con `starl
 
 Le attività successive comprendono:
 
-1. Implementazione del modulo Condivisioni.
-2. Implementazione dei moduli Manutenzioni e Promemoria.
+1. Aggiornamento della documentazione delle API per il modulo Manutenzioni.
+2. Implementazione del modulo Promemoria.
 3. Implementazione delle statistiche.
 4. Progettazione e implementazione della sincronizzazione con Android.
 5. Aggiornamento continuo della documentazione.
@@ -899,4 +984,4 @@ Le attività successive comprendono:
 
 La documentazione deve essere aggiornata insieme alle modifiche del modello ORM, delle migrazioni e del backend.
 
-**Stato del documento:** aggiornato al 20 dicembre 2026.
+**Stato del documento:** aggiornato al 21 dicembre 2026
