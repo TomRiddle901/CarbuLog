@@ -39,7 +39,7 @@ def get_by_utente(db: Session, utente_id: int) -> list[Condivisione]:
         ).all()
     )
 
-def get_utente_by_emeail(db: Session, email: str) -> Utente | None:
+def get_utente_by_email(db: Session, email: str) -> Utente | None:
     return db.scalar(
         select(Utente).where(
             Utente.email == email
