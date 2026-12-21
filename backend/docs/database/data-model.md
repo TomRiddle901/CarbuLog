@@ -179,7 +179,15 @@ La verifica e la pulizia delle righe scadute sono attualmente gestite dal servic
 - Non può modificare o eliminare il veicolo.
 - Non può gestire gli inviti e le condivisioni.
 
-I permessi relativi ai promemoria non sono ancora definiti e non vengono specificati in questo documento.
+**Promemoria**
+
+- Il proprietario può visualizzare, creare, modificare ed eliminare tutti i promemoria del veicolo.
+- Il collaboratore può visualizzare tutti i promemoria e crearne di nuovi.
+- Il collaboratore può modificare ed eliminare esclusivamente i promemoria da lui creati.
+
+L'autore viene identificato tramite `utente_id`.
+
+I controlli di autorizzazione sono responsabilità del backend.
 
 I controlli di autorizzazione sono responsabilità del backend.
 
@@ -556,16 +564,23 @@ Contiene i promemoria associati ai veicoli.
 | `id_promemoria` | INT | PK | Identificativo |
 | `veicolo_id` | INT | FK, NOT NULL, ON DELETE CASCADE | Veicolo interessato |
 | `utente_id` | INT | FK, NOT NULL, ON DELETE RESTRICT | Utente autore |
-| `descrizione` | VARCHAR | NULL | Descrizione |
+| `titolo` | VARCHAR(150) | NOT NULL | Titolo del promemoria |
+| `descrizione` | TEXT | NULL | Descrizione facoltativa |
 | `data_scadenza` | DATE | NULL | Scadenza temporale |
-| `chilometraggio_scadenza` | INT | NULL | Scadenza chilometrica |
-| `stato` | VARCHAR | NOT NULL, CHECK | Stato del promemoria |
+| `chilometraggio_scadenza` | INT | NULL, CHECK >= 0 | Scadenza chilometrica |
+| `stato` | VARCHAR(20) | NOT NULL, CHECK | Stato del promemoria |
 
 Un promemoria può avere una scadenza temporale, una scadenza basata sul chilometraggio oppure entrambe.
 
 Almeno una tra `data_scadenza` e `chilometraggio_scadenza` deve essere valorizzata.
 
-Il modello ORM definisce il vincolo CHECK `ck_promemoria_almeno_una_scadenza`.
+Il chilometraggio di scadenza, quando specificato, non può essere negativo.
+
+Il modello ORM definisce i seguenti vincoli CHECK:
+
+- `ck_promemoria_almeno_una_scadenza`
+- `ck_promemoria_chilometraggio_non_negativo`
+- `ck_promemoria_stato`
 
 Il campo `stato` ammette:
 
@@ -573,13 +588,30 @@ Il campo `stato` ammette:
 - `COMPLETATO`
 - `ARCHIVIATO`
 
-Il vincolo CHECK `ck_promemoria_stato` limita il campo ai valori ammessi.
+**Autorizzazioni**
 
-L'eliminazione del veicolo comporta l'eliminazione dei promemoria associati.
+**Proprietario:**
 
-L'eliminazione dell'utente autore viene impedita finché esistono promemoria a lui associati.
+- Visualizza tutti i promemoria del veicolo.
+- Crea nuovi promemoria.
+- Modifica qualsiasi promemoria.
+- Elimina qualsiasi promemoria.
 
-I permessi dei collaboratori relativi ai promemoria devono ancora essere definiti.
+**Collaboratore:**
+
+- Visualizza tutti i promemoria del veicolo.
+- Crea nuovi promemoria.
+- Modifica esclusivamente i promemoria da lui creati.
+- Elimina esclusivamente i promemoria da lui creati.
+
+L'autore viene identificato tramite `utente_id`.
+
+I controlli di autorizzazione vengono effettuati dal backend.
+
+**Vincoli di cancellazione**
+
+- L'eliminazione del veicolo comporta l'eliminazione dei promemoria associati (`ON DELETE CASCADE`).
+- L'eliminazione dell'utente autore viene impedita finché esistono promemoria a lui associati (`ON DELETE RESTRICT`).
 
 ### 2.11 SESSIONE
 
