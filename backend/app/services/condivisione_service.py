@@ -46,11 +46,11 @@ def _elimina_se_scaduta(
 
     if condivisione.stato == "IN_ATTESA":
         scaduta = (
-            adesso >= condivisione.data_inizio
+            adesso >= condivisione.data_invito
             + timedelta(days=GIORNI_SCADENZA_INVITO)
         )
 
-    elif condivisione.stato == "ATTIVA":
+    elif condivisione.stato == "REVOCATA":
         scaduta = (
             condivisione.data_fine is not None and adesso > condivisione.data_fine
             + timedelta(days=GIORNI_RIPRISTINO)
@@ -135,7 +135,11 @@ def invita_utente(
     adesso = _utc_now()
 
     esistente = (
-        condivisione_repository.get_by_utente_veicolo(db, utente_id, veicolo_id)
+        condivisione_repository.get_by_utente_veicolo(
+            db,
+            destinatario.id_utente,
+            veicolo_id
+        )
     )
 
     if esistente is not None:
