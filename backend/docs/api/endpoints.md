@@ -2,7 +2,7 @@
 
 **Percorso:** `backend/docs/api/endpoints.md`  
 **Versione API:** 1.0.0  
-**Stato:** backend in sviluppo; autenticazione, veicoli, condivisioni, rifornimenti, categorie di spesa e spese implementati e sottoposti a test.
+**Stato:** backend in sviluppo; autenticazione, veicoli, condivisioni, rifornimenti, categorie di spesa, spese e manutenzioni implementati e sottoposti a test.
 
 ---
 
@@ -114,6 +114,7 @@ Gli endpoint implementati sono suddivisi nelle seguenti categorie:
 - Rifornimenti: consultazione, creazione, modifica ed eliminazione dei rifornimenti e delle ricariche.
 - Categorie di spesa: consultazione e creazione delle categorie personali.
 - Spese: consultazione, creazione, modifica ed eliminazione delle spese associate ai veicoli.
+- Manutenzioni: consultazione, creazione, modifica ed eliminazione degli interventi di manutenzione.
 
 ### 4.1 Health – Stato dell'API
 
@@ -963,14 +964,190 @@ Elimina definitivamente una spesa.
 - `403 Forbidden`: collaboratore che tenta di eliminare una spesa non propria.
 - `404 Not Found`: veicolo o spesa inesistente oppure non accessibile.
 
-## 10. Codici di stato HTTP
+## 10. Manutenzioni
+
+Router: `app/api/routers/manutenzioni.py`  
+Service: `app/services/manutenzione_service.py`  
+Repository: `app/repositories/manutenzione_repository.py`
+
+Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
+
+Il modulo permette di registrare gli interventi di manutenzione già effettuati su un veicolo, conservando le informazioni relative all'intervento, al costo, al chilometraggio e alle eventuali scadenze successive.
+
+La manutenzione rappresenta un intervento già eseguito. Non genera automaticamente un promemoria: gli eventuali promemoria devono essere creati separatamente dall'utente.
+
+### 10.1 Modello dei dati
+
+Gli endpoint utilizzano gli schemi `ManutenzioneCreate`, `ManutenzioneUpdate` e `ManutenzioneResponse`.
+
+| Campo | Tipo | Obbligatorio in creazione | Descrizione |
+|---|---|---|---|
+| `id_manutenzione` | integer | No | Identificativo della manutenzione, generato dal database |
+| `veicolo_id` | integer | No | Identificativo del veicolo, determinato dal percorso |
+| `utente_id` | integer | No | Identificativo dell'autore, determinato dal backend |
+| `tipo` | string | Sì | Tipologia dell'intervento, massimo 100 caratteri |
+| `descrizione` | string | Sì | Descrizione dell'intervento |
+| `data_intervento` | date | Sì | Data in cui è stato effettuato l'intervento |
+| `chilometraggio` | integer o null | No | Chilometraggio del veicolo al momento dell'intervento |
+| `costo` | decimal o null | No | Costo dell'intervento |
+| `prossima_scadenza` | date o null | No | Eventuale data della prossima scadenza |
+| `prossimo_chilometraggio` | integer o null | No | Eventuale chilometraggio della prossima scadenza |
+
+Il campo `tipo` è testo libero e può indicare, ad esempio, tagliando, cambio pneumatici, sostituzione delle pastiglie dei freni, revisione o riparazione.
+
+Il campo `descrizione` è obbligatorio.
+
+I campi `chilometraggio` e `prossimo_chilometraggio`, quando valorizzati, devono essere maggiori o uguali a zero.
+
+Il campo `costo`, quando valorizzato, deve essere maggiore o uguale a zero ed è gestito con precisione decimale a due cifre.
+
+Le due scadenze sono indipendenti: possono essere valorizzate entrambe, soltanto una oppure nessuna.
+
+### 10.2 Autorizzazioni
+
+Le autorizzazioni dipendono dal ruolo dell'utente rispetto al veicolo e dall'autore della manutenzione.
+
+| Operazione | Proprietario | Collaboratore |
+|---|---|---|
+| Visualizzare tutte le manutenzioni | Sì | Sì |
+| Creare una manutenzione | Sì | Sì |
+| Modificare una manutenzione propria | Sì | Sì |
+| Modificare una manutenzione altrui | Sì | No |
+| Eliminare una manutenzione propria | Sì | Sì |
+| Eliminare una manutenzione altrui | Sì | No |
+
+Il proprietario è identificato dal campo `proprietario_id` del veicolo.
+
+Il collaboratore deve avere una condivisione nello stato `ATTIVA` e con ruolo `COLLABORATORE`.
+
+L'autore della manutenzione viene determinato dal backend attraverso l'utente autenticato. Il client non può assegnare autonomamente `utente_id`.
+
+### 10.3 GET – Elenco manutenzioni
+
+**Percorso:** `GET /api/veicoli/{veicolo_id}/manutenzioni`
+
+Restituisce tutte le manutenzioni associate al veicolo.
+
+L'elenco comprende sia gli interventi creati dal proprietario sia quelli creati dai collaboratori.
+
+**Parametri del percorso:**
+
+| Parametro | Tipo | Descrizione |
+|---|---|---|
+| `veicolo_id` | integer | Identificativo del veicolo |
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di oggetti `ManutenzioneResponse`.
+
+Le manutenzioni sono ordinate per data dell'intervento decrescente. A parità di data viene utilizzato l'identificativo in ordine decrescente.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+
+### 10.4 POST – Creazione manutenzione
+
+**Percorso:** `POST /api/veicoli/{veicolo_id}/manutenzioni`
+
+**Schema:** `ManutenzioneCreate`
+
+Crea una nuova registrazione di manutenzione associata al veicolo.
+
+Esempio:
+
+```json
+{
+    "tipo": "Tagliando",
+    "descrizione": "Sostituzione olio motore e filtri",
+    "data_intervento": "2026-12-18",
+    "chilometraggio": 50000,
+    "costo": "125.50",
+    "prossima_scadenza": "2027-12-18",
+    "prossimo_chilometraggio": 65000
+}
+```
+
+I campi relativi alle scadenze, al chilometraggio e al costo possono essere omessi oppure impostati a `null`, secondo le rispettive regole di validazione.
+
+Il backend:
+
+- Verifica che il veicolo esista.
+- Verifica che l'utente sia proprietario oppure collaboratore attivo.
+- Valida e normalizza i campi testuali.
+- Determina automaticamente l'autore della manutenzione.
+- Associa la manutenzione al veicolo indicato nel percorso.
+
+**Risposta:** `201 Created`
+
+Restituisce `ManutenzioneResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+- `422 Unprocessable Entity`: dati non validi, tipo o descrizione vuoti, valori numerici negativi o formati non corretti.
+
+### 10.5 PATCH – Modifica manutenzione
+
+**Percorso:** `PATCH /api/veicoli/{veicolo_id}/manutenzioni/{manutenzione_id}`
+
+**Schema:** `ManutenzioneUpdate`
+
+Modifica parzialmente una manutenzione esistente.
+
+I campi non specificati mantengono il valore precedente.
+
+I campi obbligatori in fase di creazione (`tipo`, `descrizione` e `data_intervento`) non possono essere impostati a `null` durante la modifica.
+
+I campi facoltativi possono essere azzerati impostandoli a `null`, quando previsto dallo schema.
+
+**Permessi:**
+
+- Proprietario: può modificare qualsiasi manutenzione del veicolo.
+- Collaboratore: può modificare esclusivamente le manutenzioni di cui è autore.
+
+**Risposta:** `200 OK`
+
+Restituisce `ManutenzioneResponse` aggiornata.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: collaboratore che tenta di modificare una manutenzione non propria.
+- `404 Not Found`: veicolo o manutenzione inesistente oppure veicolo non accessibile.
+- `422 Unprocessable Entity`: richiesta vuota, campi obbligatori impostati a `null` o dati non validi.
+
+### 10.6 DELETE – Eliminazione manutenzione
+
+**Percorso:** `DELETE /api/veicoli/{veicolo_id}/manutenzioni/{manutenzione_id}`
+
+Elimina definitivamente una manutenzione associata al veicolo.
+
+**Permessi:**
+
+- Proprietario: può eliminare qualsiasi manutenzione del veicolo.
+- Collaboratore: può eliminare esclusivamente le manutenzioni di cui è autore.
+
+**Risposta:** `204 No Content`
+
+La risposta non contiene un corpo.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: collaboratore che tenta di eliminare una manutenzione non propria.
+- `404 Not Found`: veicolo o manutenzione inesistente oppure veicolo non accessibile.
+
+## 11. Codici di stato HTTP
 
 Gli endpoint implementati possono utilizzare i seguenti codici:
 
 | Codice | Significato | Utilizzo |
 |---|---|---|
 | `200 OK` | Richiesta completata | Consultazione, login, rinnovo token e aggiornamento |
-| `201 Created` | Risorsa creata | Registrazione, creazione veicolo, invito, rifornimento, categoria e spesa |
+| `201 Created` | Risorsa creata | Registrazione, creazione veicolo, invito, rifornimento, categoria, spesa e manutenzione |
 | `204 No Content` | Operazione completata senza corpo | Logout, eliminazioni e annullamento invito |
 | `400 Bad Request` | Richiesta non accettabile secondo la logica applicativa | Alimentazione non associata al veicolo |
 | `401 Unauthorized` | Autenticazione non valida | Token assente, non valido o scaduto; credenziali errate |
@@ -982,7 +1159,7 @@ Gli endpoint implementati possono utilizzare i seguenti codici:
 
 FastAPI utilizza HTTP `422` per gli errori di validazione delle richieste. Gli errori applicativi vengono gestiti dai service attraverso le eccezioni HTTP previste.
 
-## 11. Documentazione interattiva
+## 12. Documentazione interattiva
 
 FastAPI genera automaticamente la documentazione OpenAPI.
 
@@ -994,7 +1171,7 @@ Gli indirizzi disponibili nell'ambiente locale sono:
 
 Attraverso Swagger UI è possibile consultare gli endpoint, gli schemi, le risposte e i codici HTTP, oltre a eseguire richieste di prova.
 
-## 12. Schemi Pydantic
+## 13. Schemi Pydantic
 
 Gli schemi sono organizzati nella directory:
 
@@ -1010,12 +1187,13 @@ Gli schemi sono organizzati nella directory:
 | Rifornimento | `RifornimentoCreate`, `RifornimentoUpdate`, `RifornimentoResponse` |
 | Categoria di spesa | `CategoriaSpesaCreate`, `CategoriaSpesaResponse` |
 | Spesa | `SpesaCreate`, `SpesaUpdate`, `SpesaResponse` |
+| Manutenzione | `ManutenzioneCreate`, `ManutenzioneUpdate`, `ManutenzioneResponse` |
 
 Le alimentazioni dispongono di schemi, ma non hanno ancora endpoint autonomi di gestione.
 
-Gli schemi di manutenzione e promemoria non sono inclusi tra quelli attualmente implementati.
+Gli schemi dei promemoria non sono ancora implementati.
 
-## 13. Stato dell'implementazione
+## 14. Stato dell'implementazione
 
 | Modulo | Schemi | Repository | Service | Router/API | Test |
 |---|---|---|---|---|---|
@@ -1026,12 +1204,12 @@ Gli schemi di manutenzione e promemoria non sono inclusi tra quelli attualmente 
 | Rifornimenti | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Categorie di spesa | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Spese | Implementati | Implementato | Implementato | Implementati | Implementati |
-| Manutenzioni | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
+| Manutenzioni | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Promemoria | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
 | Statistiche | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
 | Sincronizzazione | Da progettare | Da progettare | Da progettare | Da progettare | Da progettare |
 
-### 13.1 Elenco degli endpoint implementati
+### 14.1 Elenco degli endpoint implementati
 
 **Health**
 
@@ -1083,11 +1261,17 @@ Gli schemi di manutenzione e promemoria non sono inclusi tra quelli attualmente 
 - `PATCH /api/veicoli/{veicolo_id}/spese/{spesa_id}`
 - `DELETE /api/veicoli/{veicolo_id}/spese/{spesa_id}`
 
-### 13.2 Attività successive
+**Manutenzioni**
+
+- `GET /api/veicoli/{veicolo_id}/manutenzioni`
+- `POST /api/veicoli/{veicolo_id}/manutenzioni`
+- `PATCH /api/veicoli/{veicolo_id}/manutenzioni/{manutenzione_id}`
+- `DELETE /api/veicoli/{veicolo_id}/manutenzioni/{manutenzione_id}`
+
+### 14.2 Attività successive
 
 Devono ancora essere progettati e realizzati:
 
-- Gli endpoint per la gestione delle manutenzioni.
 - Gli endpoint per la gestione dei promemoria.
 - Gli endpoint per la consultazione delle statistiche.
 - Gli endpoint necessari alla sincronizzazione dei dati con l'applicazione Android.
@@ -1095,7 +1279,7 @@ Devono ancora essere progettati e realizzati:
 
 La presenza di modelli o schemi Pydantic non implica che una funzionalità sia già accessibile tramite API REST.
 
-## 14. Sicurezza
+## 15. Sicurezza
 
 Le richieste protette devono utilizzare access token Bearer.
 
@@ -1112,7 +1296,7 @@ Le variabili contenenti credenziali e segreti devono essere conservate in file n
 
 In produzione l'API deve essere esposta tramite HTTPS.
 
-## 15. Aggiornamento del documento
+## 16. Aggiornamento del documento
 
 La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modificati o rimossi:
 
