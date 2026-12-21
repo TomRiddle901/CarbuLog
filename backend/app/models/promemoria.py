@@ -65,7 +65,8 @@ class Promemoria(Base):
 
     stato: Mapped[str] = mapped_column(
         String(20),
-        nullable=False
+        nullable=False,
+        default="ATTIVO"
     )
 
     veicolo = relationship("Veicolo")
