@@ -68,12 +68,12 @@ def elenco_condivisioni_ricevute(
 def accetta_invito(
         condivisione_id: int,
         db: Session = Depends(get_db),
-        utete: Utente = Depends(get_current_user)
+        utente: Utente = Depends(get_current_user)
 ):
     return condivisione_service.accetta_invito(
         db,
         condivisione_id,
-        utete.id_utente
+        utente.id_utente
     )
 
 @router.delete(
