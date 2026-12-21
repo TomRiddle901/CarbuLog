@@ -66,7 +66,7 @@ def aggiorna_manutenzione(
     status_code=status.HTTP_204_NO_CONTENT
 )
 def elimina_manutenzione_endpoint(
-    manutenzione_id: knt,
+    manutenzione_id: int,
     veicolo_id: int,
     db: Session = Depends(get_db),
     utente: Utente = Depends(get_current_user)
