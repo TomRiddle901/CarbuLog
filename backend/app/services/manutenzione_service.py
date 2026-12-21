@@ -126,20 +126,24 @@ def modifica_manutenzione(
             detail="Non puoi modificare questa manutenzione"
         )
 
-    dati_modifica = dati.model_dump(exclude_unset=True)
+    try:
+        dati_modifica = dati.model_dump(exclude_unset=True)
+        dati_modifica = normalizza_dati_manutenzione(dati_modifica)
 
-    dati_modifica = normalizza_dati_manutenzione(dati_modifica)
+        manutenzione = manutenzione_repository.update(
+            db,
+            manutenzione,
+            dati_modifica
+        )
 
-    manutenzione = manutenzione_repository.update(
-        db,
-        manutenzione,
-        dati_modifica
-    )
+        db.commit()
+        db.refresh(manutenzione)
 
-    db.commit()
-    db.refresh(manutenzione)
+        return manutenzione
 
-    return manutenzione
+    except Exception:
+        db.rollback()
+        raise
 
 def elimina_manutenzione(
         db: Session,
