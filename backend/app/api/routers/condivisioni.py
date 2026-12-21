@@ -25,7 +25,7 @@ def elenco_condivisioni_veicolo(
         db: Session = Depends(get_db),
         utente: Utente = Depends(get_current_user)
 ):
-    return condivisione_service.get_condivisioni_ricevute(
+    return condivisione_service.get_condivisioni_veicolo(
         db,
         veicolo_id,
         utente.id_utente
