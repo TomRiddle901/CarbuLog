@@ -41,6 +41,16 @@ def get_by_veicolo_and_id(
     return db.scalar(statement)
 
 def create(
+    db: Session,
+    manutenzione: Manutenzione,
+) -> Manutenzione:
+    db.add(manutenzione)
+    db.flush()
+    db.refresh(manutenzione)
+
+    return manutenzione
+
+def update(
         db: Session,
         manutenzione: Manutenzione,
         dati: dict
