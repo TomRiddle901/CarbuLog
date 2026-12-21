@@ -127,21 +127,17 @@ def modifica_manutenzione(
         )
 
     dati_modifica = dati.model_dump(exclude_unset=True)
-    normalizza_dati_manutenzione(dati_modifica)
 
-    try:
-        manutenzione_repository.update(
-            db,
-            manutenzione,
-            dati_modifica
-        )
+    dati_modifica = normalizza_dati_manutenzione(dati_modifica)
 
-        db.commit()
-        db.refresh(dati_modifica)
+    manutenzione = manutenzione_repository.update(
+        db,
+        manutenzione,
+        dati_modifica
+    )
 
-    except Exception:
-        db.rollback()
-        raise
+    db.commit()
+    db.refresh(manutenzione)
 
     return manutenzione
 
