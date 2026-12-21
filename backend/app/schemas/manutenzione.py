@@ -10,7 +10,7 @@ from pydantic import (
 
 class ManutenzioneCreate(BaseModel):
     tipo: str = Field(min_length=1, max_length=100)
-    descizione: str = Field(min_length=1)
+    descrizione: str = Field(min_length=1)
 
     data_intervento: date
 
