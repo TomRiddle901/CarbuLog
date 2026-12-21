@@ -1,10 +1,15 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
+from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
 
 from app.models.utente import Utente
 from app.models.veicolo import Veicolo
+from app.models.alimentazione import Alimentazione
+from app.models.rifornimento import Rifornimento
+from app.models.spesa import Spesa
+from app.models.categoria_spesa import CategoriaSpesa
 from app.models.condivisione import Condivisione
 from app.schemas.condivisione import CondivisioneCreate
 from app.services import condivisione_service
@@ -441,22 +446,26 @@ def test_non_puo_ripristinare_condivisione_attiva(db, orologio):
 # PULIZIA SCADENZE
 # --------------------------------------------------
 
+
 def test_elenco_ricevute_elimina_inviti_scaduti(db, orologio):
     proprietario = crea_utente(db)
     destinatario = crea_utente(db, "collaboratore@example.com")
-    veicolo = crea_veicolo(db, proprietario)
+    altro_proprietario = crea_utente(db, "altro@example.com")
+
+    veicolo_scaduto = crea_veicolo(db, proprietario)
+    veicolo_attivo = crea_veicolo(db, altro_proprietario)
 
     scaduta = crea_condivisione(
         db,
         destinatario,
-        veicolo,
+        veicolo_scaduto,
         data_invito=DATA_TEST - timedelta(days=30),
     )
 
     valida = crea_condivisione(
         db,
         destinatario,
-        veicolo,
+        veicolo_attivo,
         stato="ATTIVA",
         data_invito=DATA_TEST - timedelta(days=10),
         data_inizio=DATA_TEST - timedelta(days=10),
@@ -470,3 +479,77 @@ def test_elenco_ricevute_elimina_inviti_scaduti(db, orologio):
     assert len(risultato) == 1
     assert risultato[0].id_condivisione == valida.id_condivisione
     assert db.get(Condivisione, scaduta.id_condivisione) is None
+    
+# --------------------------------------------------
+# INTEGRITÀ DEI DATI STORICI
+# --------------------------------------------------
+
+def test_eliminazione_condivisione_non_elimina_dati_storici(db, orologio):
+    proprietario = crea_utente(db)
+    collaboratore = crea_utente(db, "collaboratore@example.com")
+    veicolo = crea_veicolo(db, proprietario)
+
+    alimentazione = Alimentazione(
+        nome="Benzina",
+        unita_predefinita="L",
+    )
+
+    categoria = CategoriaSpesa(
+        utente_id=None,
+        categoria_padre_id=None,
+        nome="Manutenzione",
+    )
+
+    db.add_all([alimentazione, categoria])
+    db.flush()
+
+    rifornimento = Rifornimento(
+        veicolo_id=veicolo.id_veicolo,
+        created_by=proprietario.id_utente,
+        data_ora=DATA_TEST,
+        tipo_alimentazione=alimentazione.id_alimentazione,
+        importo_totale=Decimal("50.00"),
+        chilometraggio=10000,
+        completamento="COMPLETO",
+    )
+
+    spesa = Spesa(
+        veicolo_id=veicolo.id_veicolo,
+        utente_id=proprietario.id_utente,
+        categoria_id=categoria.id_categoria,
+        importo=Decimal("120.00"),
+        data_spesa=date(2026, 12, 21),
+        descrizione="Tagliando",
+    )
+
+    db.add_all([rifornimento, spesa])
+    db.flush()
+
+    rifornimento_id = rifornimento.id_rifornimento
+    spesa_id = spesa.id_spesa
+    veicolo_id = veicolo.id_veicolo
+
+    condivisione = crea_condivisione(
+        db,
+        collaboratore,
+        veicolo,
+        stato="REVOCATA",
+        data_inizio=DATA_TEST - timedelta(days=60),
+        data_fine=DATA_TEST - timedelta(days=31),
+    )
+
+    condivisione_id = condivisione.id_condivisione
+
+    verifica_errore_http(
+        lambda: condivisione_service.ripristina_condivisione(
+            db,
+            condivisione_id,
+            proprietario.id_utente,
+        ),
+        404,
+    )
+
+    assert db.get(Condivisione, condivisione_id) is None
+    assert db.get(Veicolo, veicolo_id) is not None
+    assert db.get(Rifornimento, rifornimento_id) is not None
+    assert db.get(Spesa, spesa_id) is not None
