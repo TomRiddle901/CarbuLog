@@ -995,7 +995,9 @@ Sono state controllate direttamente le definizioni delle tabelle, le colonne, le
 
 Per la tabella MANUTENZIONE è stata verificata la presenza della colonna `prossimo_chilometraggio`, di tipo INTEGER e nullable.
 
-La migrazione che ha introdotto la colonna è stata applicata correttamente.
+Per la tabella PROMEMORIA è stata verificata la presenza del vincolo `ck_promemoria_chilometraggio_non_negativo`, che impedisce l'inserimento di valori negativi nel campo `chilometraggio_scadenza`, consentendo invece valori NULL.
+
+Le migrazioni relative a entrambe le modifiche sono state applicate correttamente.
 
 La verifica globale dei modelli e dello schema è stata completata con `alembic check`, che non ha rilevato nuove operazioni di migrazione.
 
@@ -1003,9 +1005,9 @@ La verifica globale dei modelli e dello schema è stata completata con `alembic 
 
 Il backend dispone di test automatici per autenticazione, rifornimenti, categorie di spesa, spese, veicoli, condivisioni e manutenzioni.
 
-L'ultima esecuzione completa della suite ha restituito:
+L'ultima esecuzione completa della suite, prima dell'implementazione del modulo Promemoria, ha restituito:
 
-`351 passed, 1 warning`
+`382 passed, 1 warning`
 
 Il warning riguarda una deprecazione relativa all'utilizzo di `httpx` con `starlette.testclient` e non ha impedito il superamento dei test.
 
@@ -1013,8 +1015,8 @@ Il warning riguarda una deprecazione relativa all'utilizzo di `httpx` con `starl
 
 Le attività successive comprendono:
 
-1. Aggiornamento della documentazione delle API per il modulo Manutenzioni.
-2. Implementazione del modulo Promemoria.
+1. Completamento dell'implementazione del modulo Promemoria.
+2. Aggiornamento della documentazione del modello dati e delle API in seguito all'implementazione.
 3. Implementazione delle statistiche.
 4. Progettazione e implementazione della sincronizzazione con Android.
 5. Aggiornamento continuo della documentazione.
