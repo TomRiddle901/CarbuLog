@@ -29,8 +29,17 @@ class PromemoriaUpdate(BaseModel):
         if "titolo" in self.model_fields_set and self.titolo is None:
             raise ValueError("Il titolo non può essere null")
 
-        if "stato" in self.model_fields_set and self.stato is None:
-            raise ValueError("Stato del promemoria non valido")
+        if "stato" in self.model_fields_set:
+            if self.stato not in {"ATTIVO", "COMPLETATO", "ARCHIVIATO"}:
+                raise ValueError("Stato del promemoria non valido")
+
+        if (
+            "data_scadenza" in self.model_fields_set
+            and self.data_scadenza is None
+            and "chilometraggio_scadenza" in self.model_fields_set
+            and self.chilometraggio_scadenza is None
+        ):
+            raise ValueError("Deve essere specificata almeno una scadenza")
 
         return self
 
