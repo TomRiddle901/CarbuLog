@@ -2,7 +2,7 @@
 
 **Percorso:** `backend/docs/api/endpoints.md`  
 **Versione API:** 1.0.0  
-**Stato:** backend in sviluppo; autenticazione, veicoli, rifornimenti, categorie di spesa e spese implementati e sottoposti a test.
+**Stato:** backend in sviluppo; autenticazione, veicoli, condivisioni, rifornimenti, categorie di spesa e spese implementati e sottoposti a test.
 
 ---
 
@@ -110,6 +110,7 @@ Gli endpoint implementati sono suddivisi nelle seguenti categorie:
 - Health: verifica dello stato dell'API e della connessione al database.
 - Authentication: registrazione, login, rinnovo dei token, logout e profilo utente.
 - Veicoli: consultazione, creazione, modifica ed eliminazione dei veicoli.
+- Condivisioni: invio e gestione degli inviti, consultazione delle condivisioni ricevute, accettazione, revoca e ripristino.
 - Rifornimenti: consultazione, creazione, modifica ed eliminazione dei rifornimenti e delle ricariche.
 - Categorie di spesa: consultazione e creazione delle categorie personali.
 - Spese: consultazione, creazione, modifica ed eliminazione delle spese associate ai veicoli.
@@ -425,7 +426,275 @@ Per effetto delle regole di integrità referenziale, l'eliminazione del veicolo 
 - `403 Forbidden`: utente autenticato che non è proprietario.
 - `404 Not Found`: veicolo inesistente o non accessibile.
 
-## 6. Rifornimenti
+## 6. Condivisioni
+
+Router: `app/api/routers/condivisioni.py`  
+Service: `app/services/condivisione_service.py`  
+Repository: `app/repositories/condivisione_repository.py`
+
+Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
+
+Il modulo permette al proprietario di un veicolo di invitare altri utenti a collaborare alla gestione del veicolo.
+
+Il sistema prevede attualmente un solo ruolo:
+
+- `COLLABORATORE`: utente che può accedere al veicolo secondo le autorizzazioni definite dal backend.
+
+Il proprietario del veicolo è identificato dal campo `proprietario_id` dell'entità Veicolo e non è registrato come una condivisione.
+
+### 6.1 Modello di risposta
+
+Gli endpoint che restituiscono una condivisione utilizzano lo schema `CondivisioneResponse`.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `id_condivisione` | integer | Identificativo della condivisione |
+| `utente_id` | integer | Identificativo dell'utente destinatario |
+| `veicolo_id` | integer | Identificativo del veicolo |
+| `ruolo` | string | Ruolo assegnato |
+| `stato` | string | Stato della condivisione |
+| `data_invito` | datetime | Data e ora di creazione dell'invito |
+| `data_inizio` | datetime o null | Data e ora di attivazione |
+| `data_fine` | datetime o null | Data e ora di revoca |
+
+Gli stati previsti sono:
+
+| Stato | Descrizione |
+|---|---|
+| `IN_ATTESA` | Invito inviato, in attesa di accettazione |
+| `ATTIVA` | Condivisione attiva |
+| `REVOCATA` | Condivisione revocata |
+
+### 6.2 GET – Elenco delle condivisioni di un veicolo
+
+**Percorso:** `GET /api/veicoli/{veicolo_id}/condivisioni`
+
+Restituisce le condivisioni associate al veicolo.
+
+**Parametri del percorso:**
+
+| Parametro | Tipo | Descrizione |
+|---|---|---|
+| `veicolo_id` | integer | Identificativo del veicolo |
+
+**Autorizzazioni:** operazione riservata al proprietario del veicolo.
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di oggetti `CondivisioneResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: utente autenticato che non è proprietario.
+- `404 Not Found`: veicolo inesistente.
+
+### 6.3 POST – Invio di un invito
+
+**Percorso:** `POST /api/veicoli/{veicolo_id}/condivisioni`
+
+Invia un invito a un utente per condividere il veicolo.
+
+**Parametri del percorso:**
+
+| Parametro | Tipo | Descrizione |
+|---|---|---|
+| `veicolo_id` | integer | Identificativo del veicolo |
+
+**Schema:** `CondivisioneCreate`
+
+**Corpo della richiesta:**
+
+| Campo | Tipo | Obbligatorio | Descrizione |
+|---|---|---|---|
+| `email` | string | Sì | Indirizzo email dell'utente da invitare |
+
+Esempio:
+
+```json
+{
+    "email": "utente@example.com"
+}
+```
+
+Il backend individua il destinatario attraverso l'indirizzo email.
+
+L'invito viene inizialmente creato con:
+
+- `ruolo = COLLABORATORE`
+- `stato = IN_ATTESA`
+- `data_invito` valorizzata.
+- `data_inizio = NULL`.
+- `data_fine = NULL`.
+
+**Autorizzazioni:** operazione riservata al proprietario del veicolo.
+
+**Risposta:** `201 Created`
+
+Restituisce l'oggetto `CondivisioneResponse` relativo all'invito creato.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: utente autenticato che non è proprietario.
+- `404 Not Found`: veicolo o utente destinatario non trovato.
+- `409 Conflict`: esiste già una condivisione non scaduta per la stessa coppia utente-veicolo.
+- `422 Unprocessable Entity`: email non valida oppure tentativo di invitare sé stessi.
+
+### 6.4 GET – Elenco delle condivisioni ricevute
+
+**Percorso:** `GET /api/condivisioni/ricevute`
+
+Restituisce le condivisioni associate all'utente autenticato come destinatario.
+
+Non richiede parametri.
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di oggetti `CondivisioneResponse`.
+
+### 6.5 POST – Accettazione di un invito
+
+**Percorso:** `POST /api/condivisioni/{condivisione_id}/accetta`
+
+Accetta un invito ricevuto.
+
+**Parametri del percorso:**
+
+| Parametro | Tipo | Descrizione |
+|---|---|---|
+| `condivisione_id` | integer | Identificativo della condivisione |
+
+Non richiede un corpo della richiesta.
+
+L'operazione può essere eseguita esclusivamente dall'utente destinatario dell'invito.
+
+Dopo l'accettazione:
+
+- `stato` diventa `ATTIVA`.
+- `data_inizio` viene valorizzata con la data e l'ora correnti.
+- `data_fine` rimane `NULL`.
+
+**Risposta:** `200 OK`
+
+Restituisce l'oggetto `CondivisioneResponse` aggiornato.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: condivisione inesistente, non appartenente all'utente autenticato oppure invito scaduto.
+- `409 Conflict`: condivisione in uno stato non compatibile con l'accettazione.
+
+### 6.6 DELETE – Annullamento di un invito
+
+**Percorso:** `DELETE /api/condivisioni/{condivisione_id}/invito`
+
+Annulla un invito ancora in attesa.
+
+**Parametri del percorso:**
+
+| Parametro | Tipo | Descrizione |
+|---|---|---|
+| `condivisione_id` | integer | Identificativo della condivisione |
+
+Non richiede un corpo della richiesta.
+
+L'operazione è riservata al proprietario del veicolo e può essere eseguita soltanto su una condivisione nello stato `IN_ATTESA`.
+
+L'annullamento elimina la registrazione dell'invito.
+
+**Risposta:** `204 No Content`
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: utente autenticato che non è proprietario.
+- `404 Not Found`: condivisione inesistente.
+- `409 Conflict`: condivisione in uno stato diverso da `IN_ATTESA`.
+
+### 6.7 POST – Revoca di una condivisione
+
+**Percorso:** `POST /api/condivisioni/{condivisione_id}/revoca`
+
+Revoca una condivisione attualmente attiva.
+
+**Parametri del percorso:**
+
+| Parametro | Tipo | Descrizione |
+|---|---|---|
+| `condivisione_id` | integer | Identificativo della condivisione |
+
+Non richiede un corpo della richiesta.
+
+L'operazione è riservata al proprietario del veicolo.
+
+Dopo la revoca:
+
+- `stato` diventa `REVOCATA`.
+- `data_fine` viene valorizzata con la data e l'ora correnti.
+
+**Risposta:** `200 OK`
+
+Restituisce l'oggetto `CondivisioneResponse` aggiornato.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: utente autenticato che non è proprietario.
+- `404 Not Found`: condivisione inesistente.
+- `409 Conflict`: condivisione in uno stato diverso da `ATTIVA`.
+
+### 6.8 POST – Ripristino di una condivisione
+
+**Percorso:** `POST /api/condivisioni/{condivisione_id}/ripristina`
+
+Ripristina una condivisione precedentemente revocata, purché non sia trascorso il periodo massimo previsto per il ripristino.
+
+**Parametri del percorso:**
+
+| Parametro | Tipo | Descrizione |
+|---|---|---|
+| `condivisione_id` | integer | Identificativo della condivisione |
+
+Non richiede un corpo della richiesta.
+
+L'operazione è riservata al proprietario del veicolo.
+
+Il ripristino riattiva la condivisione esistente, senza creare un nuovo invito.
+
+Dopo il ripristino:
+
+- `stato` diventa `ATTIVA`.
+- `data_inizio` viene aggiornata con la data e l'ora correnti.
+- `data_fine` viene impostata a `NULL`.
+- `data_invito` rimane invariata.
+
+**Risposta:** `200 OK`
+
+Restituisce l'oggetto `CondivisioneResponse` aggiornato.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: utente autenticato che non è proprietario.
+- `404 Not Found`: condivisione inesistente oppure periodo di ripristino scaduto.
+- `409 Conflict`: condivisione in uno stato diverso da `REVOCATA`.
+
+### 6.9 Scadenza degli inviti e delle condivisioni revocate
+
+Il backend applica una gestione temporale delle condivisioni.
+
+| Situazione | Comportamento |
+|---|---|
+| Invito in attesa da 30 giorni | L'invito scade e la relativa registrazione viene eliminata |
+| Condivisione revocata da non più di 30 giorni | Il proprietario può ripristinarla |
+| Condivisione revocata da più di 30 giorni | La registrazione viene eliminata e non può essere ripristinata |
+
+La pulizia delle registrazioni scadute viene effettuata durante le operazioni di gestione delle condivisioni.
+
+La revoca o l'eliminazione di una condivisione non comporta l'eliminazione dei rifornimenti, delle spese o degli altri dati storici associati al veicolo.
+
+## 7. Rifornimenti
 
 Router: `app/api/routers/rifornimenti.py`  
 Service: `app/services/rifornimento_service.py`
@@ -434,7 +703,7 @@ Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
 
 La stessa entità gestisce rifornimenti tradizionali e ricariche elettriche.
 
-### 6.1 GET – Elenco rifornimenti
+### 7.1 GET – Elenco rifornimenti
 
 **Percorso:** `GET /api/veicoli/{veicolo_id}/rifornimenti`
 
@@ -451,7 +720,7 @@ Restituisce una lista di `RifornimentoResponse`.
 - `401 Unauthorized`: autenticazione non valida.
 - `404 Not Found`: veicolo inesistente o non accessibile.
 
-### 6.2 POST – Creazione rifornimento
+### 7.2 POST – Creazione rifornimento
 
 **Percorso:** `POST /api/veicoli/{veicolo_id}/rifornimenti`
 
@@ -479,7 +748,7 @@ Restituisce `RifornimentoResponse`.
 - `400 Bad Request`: alimentazione esistente ma non associata al veicolo.
 - `422 Unprocessable Entity`: dati non validi o regole applicative non rispettate.
 
-### 6.3 PATCH – Modifica rifornimento
+### 7.3 PATCH – Modifica rifornimento
 
 **Percorso:** `PATCH /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 
@@ -508,7 +777,7 @@ Restituisce `RifornimentoResponse` aggiornato.
 - `400 Bad Request`: alimentazione non associata al veicolo di destinazione.
 - `422 Unprocessable Entity`: dati non validi o regole applicative non rispettate.
 
-### 6.4 DELETE – Eliminazione rifornimento
+### 7.4 DELETE – Eliminazione rifornimento
 
 **Percorso:** `DELETE /api/veicoli/{veicolo_id}/rifornimenti/{rifornimento_id}`
 
@@ -527,7 +796,7 @@ Elimina definitivamente il rifornimento.
 - `403 Forbidden`: collaboratore che tenta di eliminare un rifornimento.
 - `404 Not Found`: veicolo o rifornimento inesistente oppure non accessibile.
 
-## 7. Categorie di spesa
+## 8. Categorie di spesa
 
 Router: `app/api/routers/categorie_spesa.py`  
 Service: `app/services/categoria_spesa_service.py`  
@@ -540,7 +809,7 @@ Le categorie possono essere:
 - **Predefinite:** appartengono al sistema e hanno `utente_id = NULL`.
 - **Personalizzate:** appartengono all'utente che le ha create.
 
-### 7.1 GET – Elenco categorie
+### 8.1 GET – Elenco categorie
 
 **Percorso:** `GET /api/categorie-spesa`
 
@@ -552,7 +821,7 @@ Le categorie personalizzate degli altri utenti non vengono restituite.
 
 Restituisce una lista di `CategoriaSpesaResponse`.
 
-### 7.2 POST – Creazione categoria
+### 8.2 POST – Creazione categoria
 
 **Percorso:** `POST /api/categorie-spesa`
 
@@ -594,7 +863,7 @@ Restituisce `CategoriaSpesaResponse`.
 - `409 Conflict`: nome già utilizzato nello stesso ambito.
 - `422 Unprocessable Entity`: dati non validi o gerarchia non consentita.
 
-## 8. Spese
+## 9. Spese
 
 Router: `app/api/routers/spese.py`  
 Service: `app/services/spesa_service.py`  
@@ -602,7 +871,7 @@ Repository: `app/repositories/spesa_repository.py`
 
 Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
 
-### 8.1 GET – Elenco spese
+### 9.1 GET – Elenco spese
 
 **Percorso:** `GET /api/veicoli/{veicolo_id}/spese`
 
@@ -617,7 +886,7 @@ Restituisce una lista di `SpesaResponse`.
 - `401 Unauthorized`: autenticazione non valida.
 - `404 Not Found`: veicolo inesistente o non accessibile.
 
-### 8.2 POST – Creazione spesa
+### 9.2 POST – Creazione spesa
 
 **Percorso:** `POST /api/veicoli/{veicolo_id}/spese`
 
@@ -649,7 +918,7 @@ Restituisce `SpesaResponse`.
 - `404 Not Found`: veicolo non accessibile o categoria inesistente.
 - `422 Unprocessable Entity`: dati non validi.
 
-### 8.3 PATCH – Modifica spesa
+### 9.3 PATCH – Modifica spesa
 
 **Percorso:** `PATCH /api/veicoli/{veicolo_id}/spese/{spesa_id}`
 
@@ -675,7 +944,7 @@ Restituisce `SpesaResponse` aggiornata.
 - `404 Not Found`: veicolo, spesa o categoria inesistente oppure non accessibile.
 - `422 Unprocessable Entity`: dati non validi.
 
-### 8.4 DELETE – Eliminazione spesa
+### 9.4 DELETE – Eliminazione spesa
 
 **Percorso:** `DELETE /api/veicoli/{veicolo_id}/spese/{spesa_id}`
 
@@ -694,26 +963,26 @@ Elimina definitivamente una spesa.
 - `403 Forbidden`: collaboratore che tenta di eliminare una spesa non propria.
 - `404 Not Found`: veicolo o spesa inesistente oppure non accessibile.
 
-## 9. Codici di stato HTTP
+## 10. Codici di stato HTTP
 
 Gli endpoint implementati possono utilizzare i seguenti codici:
 
 | Codice | Significato | Utilizzo |
 |---|---|---|
 | `200 OK` | Richiesta completata | Consultazione, login, rinnovo token e aggiornamento |
-| `201 Created` | Risorsa creata | Registrazione, creazione veicolo, rifornimento, categoria e spesa |
-| `204 No Content` | Operazione completata senza corpo | Logout ed eliminazioni |
+| `201 Created` | Risorsa creata | Registrazione, creazione veicolo, invito, rifornimento, categoria e spesa |
+| `204 No Content` | Operazione completata senza corpo | Logout, eliminazioni e annullamento invito |
 | `400 Bad Request` | Richiesta non accettabile secondo la logica applicativa | Alimentazione non associata al veicolo |
 | `401 Unauthorized` | Autenticazione non valida | Token assente, non valido o scaduto; credenziali errate |
 | `403 Forbidden` | Operazione non consentita | Utente autenticato senza permessi sufficienti |
 | `404 Not Found` | Risorsa non trovata o non accessibile | Risorsa inesistente o accesso non disponibile secondo il service |
-| `409 Conflict` | Conflitto | Email duplicata o nome categoria già utilizzato nello stesso ambito |
+| `409 Conflict` | Conflitto | Email duplicata, categoria duplicata o operazione non compatibile con lo stato della condivisione |
 | `422 Unprocessable Entity` | Richiesta non valida | Errori di validazione Pydantic o regole applicative |
 | `503 Service Unavailable` | Servizio non disponibile | Errore durante la verifica della connessione al database |
 
 FastAPI utilizza HTTP `422` per gli errori di validazione delle richieste. Gli errori applicativi vengono gestiti dai service attraverso le eccezioni HTTP previste.
 
-## 10. Documentazione interattiva
+## 11. Documentazione interattiva
 
 FastAPI genera automaticamente la documentazione OpenAPI.
 
@@ -725,7 +994,7 @@ Gli indirizzi disponibili nell'ambiente locale sono:
 
 Attraverso Swagger UI è possibile consultare gli endpoint, gli schemi, le risposte e i codici HTTP, oltre a eseguire richieste di prova.
 
-## 11. Schemi Pydantic
+## 12. Schemi Pydantic
 
 Gli schemi sono organizzati nella directory:
 
@@ -742,18 +1011,18 @@ Gli schemi sono organizzati nella directory:
 | Categoria di spesa | `CategoriaSpesaCreate`, `CategoriaSpesaResponse` |
 | Spesa | `SpesaCreate`, `SpesaUpdate`, `SpesaResponse` |
 
-Le alimentazioni e le condivisioni dispongono di schemi, ma i rispettivi endpoint di gestione non sono ancora implementati.
+Le alimentazioni dispongono di schemi, ma non hanno ancora endpoint autonomi di gestione.
 
 Gli schemi di manutenzione e promemoria non sono inclusi tra quelli attualmente implementati.
 
-## 12. Stato dell'implementazione
+## 13. Stato dell'implementazione
 
 | Modulo | Schemi | Repository | Service | Router/API | Test |
 |---|---|---|---|---|---|
 | Utente e autenticazione | Implementati | Accesso SQLAlchemy nel service | Implementato | Implementati | Implementati |
 | Veicoli | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Alimentazioni | Implementati | Funzioni repository disponibili per il modulo Veicoli | Verifica nel service Veicoli | Endpoint autonomi non implementati | Verifiche nel modulo Veicoli |
-| Condivisioni | Implementati | Modello ORM disponibile | Gestione completa non implementata | Non implementati | Non completati |
+| Condivisioni | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Rifornimenti | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Categorie di spesa | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Spese | Implementati | Implementato | Implementato | Implementati | Implementati |
@@ -762,7 +1031,7 @@ Gli schemi di manutenzione e promemoria non sono inclusi tra quelli attualmente 
 | Statistiche | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
 | Sincronizzazione | Da progettare | Da progettare | Da progettare | Da progettare | Da progettare |
 
-### 12.1 Elenco degli endpoint implementati
+### 13.1 Elenco degli endpoint implementati
 
 **Health**
 
@@ -785,6 +1054,16 @@ Gli schemi di manutenzione e promemoria non sono inclusi tra quelli attualmente 
 - `PATCH /api/veicoli/{veicolo_id}`
 - `DELETE /api/veicoli/{veicolo_id}`
 
+**Condivisioni**
+
+- `GET /api/veicoli/{veicolo_id}/condivisioni`
+- `POST /api/veicoli/{veicolo_id}/condivisioni`
+- `GET /api/condivisioni/ricevute`
+- `POST /api/condivisioni/{condivisione_id}/accetta`
+- `DELETE /api/condivisioni/{condivisione_id}/invito`
+- `POST /api/condivisioni/{condivisione_id}/revoca`
+- `POST /api/condivisioni/{condivisione_id}/ripristina`
+
 **Rifornimenti**
 
 - `GET /api/veicoli/{veicolo_id}/rifornimenti`
@@ -804,11 +1083,10 @@ Gli schemi di manutenzione e promemoria non sono inclusi tra quelli attualmente 
 - `PATCH /api/veicoli/{veicolo_id}/spese/{spesa_id}`
 - `DELETE /api/veicoli/{veicolo_id}/spese/{spesa_id}`
 
-### 12.2 Attività successive
+### 13.2 Attività successive
 
 Devono ancora essere progettati e realizzati:
 
-- Gli endpoint per la gestione degli inviti e delle condivisioni.
 - Gli endpoint per la gestione delle manutenzioni.
 - Gli endpoint per la gestione dei promemoria.
 - Gli endpoint per la consultazione delle statistiche.
@@ -817,7 +1095,7 @@ Devono ancora essere progettati e realizzati:
 
 La presenza di modelli o schemi Pydantic non implica che una funzionalità sia già accessibile tramite API REST.
 
-## 13. Sicurezza
+## 14. Sicurezza
 
 Le richieste protette devono utilizzare access token Bearer.
 
@@ -834,7 +1112,7 @@ Le variabili contenenti credenziali e segreti devono essere conservate in file n
 
 In produzione l'API deve essere esposta tramite HTTPS.
 
-## 14. Aggiornamento del documento
+## 15. Aggiornamento del documento
 
 La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modificati o rimossi:
 
@@ -851,4 +1129,4 @@ La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modifi
 
 Gli elementi ancora in fase di progettazione devono essere identificati come tali e non descritti come funzionalità già disponibili.
 
-**Stato del documento:** aggiornato al 20 dicembre 2026.
+**Stato del documento:** aggiornato al 21 dicembre 2026.
