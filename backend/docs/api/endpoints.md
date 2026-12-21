@@ -972,88 +972,38 @@ Repository: `app/repositories/manutenzione_repository.py`
 
 Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
 
-Il modulo permette di registrare gli interventi di manutenzione già effettuati su un veicolo, conservando le informazioni relative all'intervento, al costo, al chilometraggio e alle eventuali scadenze successive.
+Il modulo permette di registrare gli interventi di manutenzione già effettuati su un veicolo.
 
-La manutenzione rappresenta un intervento già eseguito. Non genera automaticamente un promemoria: gli eventuali promemoria devono essere creati separatamente dall'utente.
+La manutenzione è distinta dal promemoria: le eventuali scadenze associate a un intervento non generano automaticamente nuovi promemoria.
 
 ### 10.1 Modello dei dati
 
 Gli endpoint utilizzano gli schemi `ManutenzioneCreate`, `ManutenzioneUpdate` e `ManutenzioneResponse`.
 
-| Campo | Tipo | Obbligatorio in creazione | Descrizione |
+| Campo | Tipo | Obbligatorio | Descrizione |
 |---|---|---|---|
-| `id_manutenzione` | integer | No | Identificativo della manutenzione, generato dal database |
-| `veicolo_id` | integer | No | Identificativo del veicolo, determinato dal percorso |
-| `utente_id` | integer | No | Identificativo dell'autore, determinato dal backend |
+| `id_manutenzione` | integer | Generato | Identificativo della manutenzione |
+| `veicolo_id` | integer | Generato | Identificativo del veicolo associato |
+| `utente_id` | integer | Generato | Identificativo dell'autore |
 | `tipo` | string | Sì | Tipologia dell'intervento, massimo 100 caratteri |
 | `descrizione` | string | Sì | Descrizione dell'intervento |
-| `data_intervento` | date | Sì | Data in cui è stato effettuato l'intervento |
-| `chilometraggio` | integer o null | No | Chilometraggio del veicolo al momento dell'intervento |
+| `data_intervento` | date | Sì | Data dell'intervento |
+| `chilometraggio` | integer o null | No | Chilometraggio al momento dell'intervento |
 | `costo` | decimal o null | No | Costo dell'intervento |
-| `prossima_scadenza` | date o null | No | Eventuale data della prossima scadenza |
-| `prossimo_chilometraggio` | integer o null | No | Eventuale chilometraggio della prossima scadenza |
+| `prossima_scadenza` | date o null | No | Data della prossima scadenza |
+| `prossimo_chilometraggio` | integer o null | No | Chilometraggio previsto per il prossimo intervento |
 
-Il campo `tipo` è testo libero e può indicare, ad esempio, tagliando, cambio pneumatici, sostituzione delle pastiglie dei freni, revisione o riparazione.
+Il campo `utente_id` viene determinato automaticamente dal backend in base all'utente autenticato. Il client non deve inviarlo.
 
-Il campo `descrizione` è obbligatorio.
+Il campo `veicolo_id` viene determinato attraverso il parametro del percorso.
 
-I campi `chilometraggio` e `prossimo_chilometraggio`, quando valorizzati, devono essere maggiori o uguali a zero.
-
-Il campo `costo`, quando valorizzato, deve essere maggiore o uguale a zero ed è gestito con precisione decimale a due cifre.
-
-Le due scadenze sono indipendenti: possono essere valorizzate entrambe, soltanto una oppure nessuna.
-
-### 10.2 Autorizzazioni
-
-Le autorizzazioni dipendono dal ruolo dell'utente rispetto al veicolo e dall'autore della manutenzione.
-
-| Operazione | Proprietario | Collaboratore |
-|---|---|---|
-| Visualizzare tutte le manutenzioni | Sì | Sì |
-| Creare una manutenzione | Sì | Sì |
-| Modificare una manutenzione propria | Sì | Sì |
-| Modificare una manutenzione altrui | Sì | No |
-| Eliminare una manutenzione propria | Sì | Sì |
-| Eliminare una manutenzione altrui | Sì | No |
-
-Il proprietario è identificato dal campo `proprietario_id` del veicolo.
-
-Il collaboratore deve avere una condivisione nello stato `ATTIVA` e con ruolo `COLLABORATORE`.
-
-L'autore della manutenzione viene determinato dal backend attraverso l'utente autenticato. Il client non può assegnare autonomamente `utente_id`.
-
-### 10.3 GET – Elenco manutenzioni
-
-**Percorso:** `GET /api/veicoli/{veicolo_id}/manutenzioni`
-
-Restituisce tutte le manutenzioni associate al veicolo.
-
-L'elenco comprende sia gli interventi creati dal proprietario sia quelli creati dai collaboratori.
-
-**Parametri del percorso:**
-
-| Parametro | Tipo | Descrizione |
-|---|---|---|
-| `veicolo_id` | integer | Identificativo del veicolo |
-
-**Risposta:** `200 OK`
-
-Restituisce una lista di oggetti `ManutenzioneResponse`.
-
-Le manutenzioni sono ordinate per data dell'intervento decrescente. A parità di data viene utilizzato l'identificativo in ordine decrescente.
-
-**Errori principali:**
-
-- `401 Unauthorized`: autenticazione non valida.
-- `404 Not Found`: veicolo inesistente o non accessibile.
-
-### 10.4 POST – Creazione manutenzione
+### 10.2 POST – Creazione manutenzione
 
 **Percorso:** `POST /api/veicoli/{veicolo_id}/manutenzioni`
 
 **Schema:** `ManutenzioneCreate`
 
-Crea una nuova registrazione di manutenzione associata al veicolo.
+Crea una nuova registrazione di manutenzione per il veicolo indicato.
 
 Esempio:
 
@@ -1061,23 +1011,25 @@ Esempio:
 {
     "tipo": "Tagliando",
     "descrizione": "Sostituzione olio motore e filtri",
-    "data_intervento": "2026-12-18",
-    "chilometraggio": 50000,
-    "costo": "125.50",
-    "prossima_scadenza": "2027-12-18",
-    "prossimo_chilometraggio": 65000
+    "data_intervento": "2026-12-20",
+    "chilometraggio": 45000,
+    "costo": "180.00",
+    "prossima_scadenza": "2027-12-20",
+    "prossimo_chilometraggio": 60000
 }
 ```
 
-I campi relativi alle scadenze, al chilometraggio e al costo possono essere omessi oppure impostati a `null`, secondo le rispettive regole di validazione.
+I campi `chilometraggio`, `costo`, `prossima_scadenza` e `prossimo_chilometraggio` sono facoltativi.
+
+Le due scadenze possono essere valorizzate indipendentemente, entrambe oppure nessuna delle due.
 
 Il backend:
 
-- Verifica che il veicolo esista.
-- Verifica che l'utente sia proprietario oppure collaboratore attivo.
-- Valida e normalizza i campi testuali.
+- Verifica che il veicolo esista e sia accessibile all'utente.
 - Determina automaticamente l'autore della manutenzione.
-- Associa la manutenzione al veicolo indicato nel percorso.
+- Rimuove gli spazi iniziali e finali dai campi testuali.
+- Verifica che `tipo` e `descrizione` non siano vuoti.
+- Verifica che il chilometraggio e il costo, quando specificati, non siano negativi.
 
 **Risposta:** `201 Created`
 
@@ -1087,9 +1039,28 @@ Restituisce `ManutenzioneResponse`.
 
 - `401 Unauthorized`: autenticazione non valida.
 - `404 Not Found`: veicolo inesistente o non accessibile.
-- `422 Unprocessable Entity`: dati non validi, tipo o descrizione vuoti, valori numerici negativi o formati non corretti.
+- `422 Unprocessable Entity`: dati non validi, campi obbligatori mancanti o valori numerici negativi.
 
-### 10.5 PATCH – Modifica manutenzione
+### 10.3 GET – Elenco manutenzioni
+
+**Percorso:** `GET /api/veicoli/{veicolo_id}/manutenzioni`
+
+Restituisce tutte le manutenzioni associate al veicolo.
+
+Le manutenzioni sono ordinate per data dell'intervento decrescente. A parità di data viene utilizzato l'identificativo della manutenzione come criterio secondario.
+
+Il proprietario e i collaboratori con condivisione attiva possono consultare tutte le manutenzioni del veicolo, indipendentemente dall'autore.
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di oggetti `ManutenzioneResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+
+### 10.4 PATCH – Modifica manutenzione
 
 **Percorso:** `PATCH /api/veicoli/{veicolo_id}/manutenzioni/{manutenzione_id}`
 
@@ -1099,14 +1070,16 @@ Modifica parzialmente una manutenzione esistente.
 
 I campi non specificati mantengono il valore precedente.
 
-I campi obbligatori in fase di creazione (`tipo`, `descrizione` e `data_intervento`) non possono essere impostati a `null` durante la modifica.
+I campi `tipo`, `descrizione` e `data_intervento` non possono essere impostati a `NULL` quando vengono specificati nella richiesta.
 
-I campi facoltativi possono essere azzerati impostandoli a `null`, quando previsto dallo schema.
+I campi facoltativi possono essere impostati a `NULL` per rimuovere il valore precedentemente memorizzato.
 
 **Permessi:**
 
-- Proprietario: può modificare qualsiasi manutenzione del veicolo.
-- Collaboratore: può modificare esclusivamente le manutenzioni di cui è autore.
+- Proprietario: può modificare tutte le manutenzioni del veicolo.
+- Collaboratore: può modificare esclusivamente le manutenzioni da lui create.
+
+Il backend verifica che la manutenzione appartenga al veicolo indicato nel percorso.
 
 **Risposta:** `200 OK`
 
@@ -1116,19 +1089,21 @@ Restituisce `ManutenzioneResponse` aggiornata.
 
 - `401 Unauthorized`: autenticazione non valida.
 - `403 Forbidden`: collaboratore che tenta di modificare una manutenzione non propria.
-- `404 Not Found`: veicolo o manutenzione inesistente oppure veicolo non accessibile.
-- `422 Unprocessable Entity`: richiesta vuota, campi obbligatori impostati a `null` o dati non validi.
+- `404 Not Found`: veicolo o manutenzione inesistente oppure non accessibile.
+- `422 Unprocessable Entity`: richiesta vuota, campi obbligatori impostati a `NULL` o dati non validi.
 
-### 10.6 DELETE – Eliminazione manutenzione
+### 10.5 DELETE – Eliminazione manutenzione
 
 **Percorso:** `DELETE /api/veicoli/{veicolo_id}/manutenzioni/{manutenzione_id}`
 
-Elimina definitivamente una manutenzione associata al veicolo.
+Elimina definitivamente una manutenzione.
+
+Il backend verifica che la manutenzione appartenga al veicolo indicato nel percorso.
 
 **Permessi:**
 
 - Proprietario: può eliminare qualsiasi manutenzione del veicolo.
-- Collaboratore: può eliminare esclusivamente le manutenzioni di cui è autore.
+- Collaboratore: può eliminare esclusivamente le manutenzioni da lui create.
 
 **Risposta:** `204 No Content`
 
@@ -1138,7 +1113,17 @@ La risposta non contiene un corpo.
 
 - `401 Unauthorized`: autenticazione non valida.
 - `403 Forbidden`: collaboratore che tenta di eliminare una manutenzione non propria.
-- `404 Not Found`: veicolo o manutenzione inesistente oppure veicolo non accessibile.
+- `404 Not Found`: veicolo o manutenzione inesistente oppure non accessibile.
+
+### 10.6 Relazione con i promemoria
+
+La registrazione di una manutenzione descrive un intervento già effettuato.
+
+I campi `prossima_scadenza` e `prossimo_chilometraggio` permettono di memorizzare le informazioni relative al successivo intervento previsto.
+
+Questi valori non generano automaticamente record nella tabella `promemoria`.
+
+La creazione e la gestione dei promemoria rimangono operazioni separate, che saranno esposte dagli endpoint del relativo modulo.
 
 ## 11. Codici di stato HTTP
 
@@ -1191,7 +1176,7 @@ Gli schemi sono organizzati nella directory:
 
 Le alimentazioni dispongono di schemi, ma non hanno ancora endpoint autonomi di gestione.
 
-Gli schemi dei promemoria non sono ancora implementati.
+Gli schemi dei promemoria non sono inclusi tra quelli attualmente implementati.
 
 ## 14. Stato dell'implementazione
 
@@ -1272,7 +1257,7 @@ Gli schemi dei promemoria non sono ancora implementati.
 
 Devono ancora essere progettati e realizzati:
 
-- Gli endpoint per la gestione dei promemoria.
+- Il modulo per la gestione dei promemoria.
 - Gli endpoint per la consultazione delle statistiche.
 - Gli endpoint necessari alla sincronizzazione dei dati con l'applicazione Android.
 - Eventuali endpoint autonomi per la consultazione delle tipologie di alimentazione.
@@ -1313,4 +1298,4 @@ La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modifi
 
 Gli elementi ancora in fase di progettazione devono essere identificati come tali e non descritti come funzionalità già disponibili.
 
-**Stato del documento:** aggiornato al 21 dicembre 2026.
+**Stato del documento:** aggiornato al 21 dicembre 2026
