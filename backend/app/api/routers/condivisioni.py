@@ -1,6 +1,3 @@
-from http.cookiejar import DefaultCookiePolicy
-from sys import prefix
-
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
