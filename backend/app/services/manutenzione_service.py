@@ -46,7 +46,12 @@ def verifica_accesso_veicolo(
     return veicolo
 
 def normalizza_dati_manutenzione(dati: dict) -> dict:
-    for campo, valore in dati.items():
+    campi_testuali = ("tipo", "descrizione")
+
+    for campo in campi_testuali:
+        if campo not in dati or dati[campo] is None:
+            continue
+
         valore = dati[campo].strip()
 
         if not valore:
