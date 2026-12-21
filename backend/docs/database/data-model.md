@@ -763,6 +763,7 @@ Il database e il backend collaborano per garantire la coerenza dei dati.
 
 - `ck_promemoria_stato`.
 - `ck_promemoria_almeno_una_scadenza`.
+- `ck_promemoria_chilometraggio_non_negativo`.
 
 **Categorie di spesa**
 
@@ -824,6 +825,7 @@ Alcune regole non possono essere garantite esclusivamente attraverso vincoli sul
 30. Il collaboratore può modificare ed eliminare soltanto le manutenzioni di cui è autore.
 31. Le scadenze temporali e chilometriche possono essere valorizzate indipendentemente.
 32. Le scadenze registrate in una manutenzione non generano automaticamente promemoria.
+33. Il collaboratore può modificare ed eliminare soltanto i promemoria di cui è autore.
 
 ### 5.3 Gestione delle scadenze delle condivisioni
 
@@ -884,6 +886,10 @@ L'eliminazione di una condivisione non deve modificare o cancellare rifornimenti
 - I promemoria possono avere una scadenza temporale, chilometrica o entrambe.
 - Ogni promemoria deve avere almeno una scadenza.
 - Gli stati dei promemoria sono `ATTIVO`, `COMPLETATO` e `ARCHIVIATO`.
+- Il titolo dei promemoria è obbligatorio; la descrizione è facoltativa.
+- Il proprietario può gestire tutti i promemoria del veicolo.
+- Il collaboratore può modificare ed eliminare soltanto i promemoria di cui è autore.
+- Il chilometraggio di scadenza, se specificato, non può essere negativo.
 
 ### 6.5 Precisione numerica
 
@@ -913,7 +919,6 @@ Restano da approfondire:
 - Le regole complete per la correzione dei chilometraggi.
 - Le regole di gestione e notifica delle scadenze chilometriche delle manutenzioni.
 - Le modalità di gestione delle notifiche e dei promemoria.
-- I permessi dei collaboratori per i promemoria.
 - La procedura di cancellazione di un account utente.
 
 Questi aspetti non modificano le decisioni già adottate, salvo successive revisioni progettuali.
