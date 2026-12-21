@@ -975,10 +975,11 @@ La cronologia delle migrazioni attualmente presente è:
 | `4277724c6cec` | Aggiornamento collation nome categoria |
 | `f60067209394` | Aggiunta sessioni utente |
 | `8043eca604d2` | Aggiunta prossimo chilometraggio alle manutenzioni |
+| `651b0633c7e8` | Aggiunta vincolo chilometraggio non negativo ai promemoria |
 
 La revisione corrente del database è:
 
-`8043eca604d2 (head)`
+`651b0633c7e8 (head)`
 
 La verifica Alembic ha restituito:
 
