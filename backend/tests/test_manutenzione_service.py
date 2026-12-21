@@ -1,6 +1,6 @@
 import pytest
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -56,7 +56,7 @@ def crea_condivisione(db, utente_id, veicolo_id, stato="ATTIVA"):
         veicolo_id=veicolo_id,
         ruolo="COLLABORATORE",
         stato=stato,
-        data_invito=date.today()
+        data_invito=datetime.now()
     )
 
     db.add(condivisione)
