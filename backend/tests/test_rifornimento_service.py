@@ -92,11 +92,17 @@ def crea_rifornimento(
     quantita="10.000",
     prezzo="4.0000",
     tipo_ricarica=None,
+    data_ora=None,
+    chilometraggio=50000,
 ):
     rifornimento = Rifornimento(
         veicolo_id=veicolo.id_veicolo,
         created_by=utente.id_utente,
-        data_ora=datetime(2026, 12, 17, 10, 30),
+        data_ora=(
+            data_ora
+            if data_ora is not None
+            else datetime(2026, 12, 17, 10, 30)
+        ),
         tipo_alimentazione=alimentazione.id_alimentazione,
         importo_totale=Decimal(importo),
         quantita=(
@@ -110,7 +116,7 @@ def crea_rifornimento(
             if prezzo is not None
             else None
         ),
-        chilometraggio=50000,
+        chilometraggio=chilometraggio,
         completamento="COMPLETO",
         tipo_ricarica=tipo_ricarica,
     )
@@ -142,10 +148,16 @@ def crea_dati_richiesta(
     alimentazione_id,
     importo="40.00",
     quantita="10.000",
-    **kwargs,
+    data_ora=None,
+    chilometraggio=50000,
+    **kwargs
 ):
     return RifornimentoCreate(
-        data_ora=datetime(2026, 12, 18, 10, 0),
+        data_ora=(
+            data_ora
+            if data_ora is not None
+            else datetime(2026, 12, 18, 10, 0)
+        ),
         tipo_alimentazione=alimentazione_id,
         importo_totale=Decimal(importo),
         quantita=(
@@ -153,7 +165,7 @@ def crea_dati_richiesta(
             if quantita is not None
             else None
         ),
-        chilometraggio=51000,
+        chilometraggio=chilometraggio,
         completamento="COMPLETO",
         **kwargs,
     )
@@ -594,6 +606,60 @@ def test_rollback_creazione_rifornimento(db, monkeypatch):
 
     assert risultati == []
 
+def test_creazione_rifornimento_chilometraggio_inferiore_al_precedente(db):
+    proprietario, veicolo, benzina = crea_dati_base(db)
+
+    crea_rifornimento(
+        db,
+        veicolo,
+        proprietario,
+        benzina,
+        data_ora=datetime(2026, 12, 17, 10, 0),
+        chilometraggio=50000,
+    )
+
+    dati = crea_dati_richiesta(
+        benzina.id_alimentazione,
+        chilometraggio=49000,
+    )
+
+    verifica_errore_http(
+        lambda: rifornimento_service.crea_rifornimento(
+            db,
+            veicolo.id_veicolo,
+            proprietario.id_utente,
+            dati,
+        ),
+        422,
+    )
+
+def test_creazione_rifornimento_chilometraggio_superiore_al_successivo(db):
+    proprietario, veicolo, benzina = crea_dati_base(db)
+
+    crea_rifornimento(
+        db,
+        veicolo,
+        proprietario,
+        benzina,
+        data_ora=datetime(2026, 12, 19, 10, 0),
+        chilometraggio=51000,
+    )
+
+    dati = crea_dati_richiesta(
+        benzina.id_alimentazione,
+        chilometraggio=52000,
+    )
+
+    verifica_errore_http(
+        lambda: rifornimento_service.crea_rifornimento(
+            db,
+            veicolo.id_veicolo,
+            proprietario.id_utente,
+            dati,
+        ),
+        422,
+    )
+
 
 # --------------------------------------------------
 # MODIFICA RIFORNIMENTI
@@ -759,6 +825,40 @@ def test_non_si_puo_modificare_rifornimento_di_altro_veicolo(db):
         404,
     )
 
+def test_modifica_rifornimento_chilometraggio_inferiore_al_precedente(db):
+    proprietario, veicolo, benzina = crea_dati_base(db)
+
+    crea_rifornimento(
+        db,
+        veicolo,
+        proprietario,
+        benzina,
+        data_ora=datetime(2026, 12, 16, 10, 0),
+        chilometraggio=50000,
+    )
+
+    rifornimento = crea_rifornimento(
+        db,
+        veicolo,
+        proprietario,
+        benzina,
+        data_ora=datetime(2026, 12, 17, 10, 0),
+        chilometraggio=51000,
+    )
+
+    dati = RifornimentoUpdate(chilometraggio=49000)
+
+    verifica_errore_http(
+        lambda: rifornimento_service.modifica_rifornimento(
+            db,
+            veicolo.id_veicolo,
+            rifornimento.id_rifornimento,
+            proprietario.id_utente,
+            dati,
+        ),
+        422,
+    )
+
 
 # --------------------------------------------------
 # TRASFERIMENTO TRA VEICOLI
@@ -913,6 +1013,59 @@ def test_trasferimento_con_alimentazione_non_associata_negato(db):
         ),
         400,
     )
+
+def test_trasferimento_rifornimento_con_chilometraggio_incompatibile(db):
+    proprietario, veicolo_origine, benzina = crea_dati_base(db)
+
+    veicolo_destinazione = crea_veicolo(
+        db,
+        proprietario,
+        "Seconda auto",
+    )
+    associa_alimentazione(db, veicolo_destinazione, benzina)
+
+    rifornimento = crea_rifornimento(
+        db,
+        veicolo_origine,
+        proprietario,
+        benzina,
+        data_ora=datetime(2026, 12, 17, 10, 0),
+        chilometraggio=50000,
+    )
+
+    crea_rifornimento(
+        db,
+        veicolo_destinazione,
+        proprietario,
+        benzina,
+        data_ora=datetime(2026, 12, 18, 10, 0),
+        chilometraggio=49000,
+    )
+
+    dati = RifornimentoUpdate(
+        veicolo_id=veicolo_destinazione.id_veicolo,
+    )
+
+    verifica_errore_http(
+        lambda: rifornimento_service.modifica_rifornimento(
+            db,
+            veicolo_origine.id_veicolo,
+            rifornimento.id_rifornimento,
+            proprietario.id_utente,
+            dati,
+        ),
+        422,
+    )
+
+    db.expire_all()
+
+    risultato = rifornimento_service.rifornimento_repository.get_by_id(
+        db,
+        rifornimento.id_rifornimento,
+    )
+
+    assert risultato is not None
+    assert risultato.veicolo_id == veicolo_origine.id_veicolo
 
 
 # --------------------------------------------------
