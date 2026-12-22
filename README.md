@@ -102,4 +102,8 @@ Le componenti Android e backend vengono sviluppate progressivamente, mantenendo 
 
 ## Licenza
 
-La licenza del progetto deve essere definita prima della pubblicazione di una release ufficiale.
+CarbuLog è distribuito sotto licenza [MIT](LICENSE).
+
+Copyright (c) 2026 [TomRiddle901](https://github.com/TomRiddle901).
+
+Consulta il file `LICENSE` per il testo completo della licenza.
