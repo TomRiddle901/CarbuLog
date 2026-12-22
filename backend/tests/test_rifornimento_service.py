@@ -1042,6 +1042,8 @@ def test_trasferimento_rifornimento_con_chilometraggio_incompatibile(db):
         chilometraggio=49000,
     )
 
+    db.commit()
+
     dati = RifornimentoUpdate(
         veicolo_id=veicolo_destinazione.id_veicolo,
     )
