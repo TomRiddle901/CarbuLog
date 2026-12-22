@@ -473,32 +473,60 @@ def elimina_rifornimento(
     rifornimento_id: int,
     utente_id: int
 ) -> None:
-    veicolo = verifica_accesso_veicolo(
+    # Verifica iniziale dell'accesso al veicolo
+    verifica_accesso_veicolo(
         db,
         veicolo_id,
         utente_id
     )
 
-    rifornimento = rifornimento_repository.get_by_id(
-        db,
-        rifornimento_id
-    )
-
-    if rifornimento is None or rifornimento.veicolo_id != veicolo_id:
-        raise HTTPException(
-            status_code=404,
-            detail="Rifornimento non trovato"
-        )
-
-    # Soltanto il proprietario può eliminare i rifornimenti
-    if veicolo.proprietario_id != utente_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Non hai i permessi per eliminare questo rifornimento"
-        )
-
     try:
-        rifornimento_repository.delete(db, rifornimento)
+        # Blocca il veicolo per coordinare l'eliminazione
+        # con creazioni e modifiche concorrenti
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # Recupera il rifornimento dopo aver acquisito il lock
+        rifornimento = rifornimento_repository.get_by_id(
+            db,
+            rifornimento_id
+        )
+
+        if rifornimento is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Rifornimento non trovato"
+            )
+
+        # Aggiorna i dati dell'istanza dalla base dati
+        db.refresh(rifornimento)
+
+        if rifornimento.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=404,
+                detail="Rifornimento non trovato"
+            )
+
+        # Soltanto il proprietario può eliminare i rifornimenti
+        if veicolo.proprietario_id != utente_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Non hai i permessi per eliminare questo rifornimento"
+            )
+
+        rifornimento_repository.delete(
+            db,
+            rifornimento
+        )
+
         db.commit()
 
     except Exception:
