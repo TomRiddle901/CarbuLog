@@ -153,6 +153,14 @@ def crea_rifornimento(
     # Verifica l'accesso al veicolo
     verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
+    veicolo = veicolo_repository.get_by_id_for_update(db, veicolo_id)
+
+    if veicolo is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Veicolo non trovato"
+        )
+
     # Verifica l'esistenza e l'associazione dell'alimentazione
     alimentazione = verifica_alimentazione(
         db,
@@ -207,6 +215,13 @@ def crea_rifornimento(
         )
 
         rifornimento_repository.create(db, rifornimento)
+        verifica_coerenza_chilometraggio(
+            db,
+            veicolo_id,
+            rifornimento.data_ora,
+            rifornimento.id_rifornimento,
+            rifornimento.chilometraggio
+        )
 
         db.commit()
         db.refresh(rifornimento)
