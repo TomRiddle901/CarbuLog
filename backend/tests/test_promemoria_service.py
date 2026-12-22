@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from datetime import date, datetime
 
@@ -606,33 +607,17 @@ def test_modifica_chilometraggio_mantenendo_scadenza_data(db):
     assert risultato.chilometraggio_scadenza is None
 
 
+
 def test_non_si_possono_rimuovere_entrambi_i_tipi_di_scadenza(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     veicolo = crea_veicolo(db, proprietario.id_utente)
 
-    promemoria = inserisci_promemoria(
-        db,
-        veicolo.id_veicolo,
-        proprietario.id_utente
-    )
-
-    dati = PromemoriaUpdate(
-        data_scadenza=None,
-        chilometraggio_scadenza=None
-    )
-
-    with pytest.raises(HTTPException) as errore:
-        modifica_promemoria(
-            db,
-            veicolo.id_veicolo,
-            promemoria.id_promemoria,
-            proprietario.id_utente,
-            dati
+    with pytest.raises(ValidationError):
+        PromemoriaUpdate(
+            data_scadenza=None,
+            chilometraggio_scadenza=None
         )
 
-    assert errore.value.status_code == 422
-    assert promemoria.data_scadenza == date(2027, 12, 16)
-    assert promemoria.chilometraggio_scadenza == 65000
 
 
 def test_non_si_puo_impostare_una_scadenza_chilometrica_negativa():
