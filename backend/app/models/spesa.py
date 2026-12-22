@@ -55,9 +55,9 @@ class Spesa(Base):
         nullable=False
     )
 
-    descrizione: Mapped[str] = mapped_column(
+    descrizione: Mapped[str | None] = mapped_column(
         Text,
-        nullable=False
+        nullable=True
     )
 
     veicolo = relationship("Veicolo")

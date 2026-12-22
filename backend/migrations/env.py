@@ -1,6 +1,9 @@
+import os
+
 from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
+from sqlalchemy.engine import make_url
 
 from app.core.config import settings
 from app.database.base import Base
@@ -18,9 +21,16 @@ from app.models.spesa import Spesa
 from app.models.utente import Utente
 from app.models.veicolo import Veicolo
 from app.models.veicolo_alimentazione import VeicoloAlimentazione
+from app.models.sessione import Sessione
 
 # Configurazione di Alembic
 config = context.config
+
+database_url = make_url(settings.DATABASE_URL)
+database_name = os.getenv("ALEMBIC_DATABASE")
+
+if database_name:
+    database_url = database_url.set(database=database_name)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -31,7 +41,7 @@ target_metadata = Base.metadata
 def run_migrations_offline() -> None:
     """Esegue le migrazioni senza creare una connessione al database"""
     context.configure(
-        url = settings.DATABASE_URL,
+        url = database_url,
         target_metadata = target_metadata,
         literal_binds = True,
         dialect_opts = {"paramstyle": "named"},
@@ -45,7 +55,7 @@ def run_migrazions_online() -> None:
     """Esegue le migrazioni utilizzando una connessione al database"""
 
     connectable = create_engine(
-        settings.DATABASE_URL,
+        database_url,
         poolclass = pool.NullPool,
     )
 

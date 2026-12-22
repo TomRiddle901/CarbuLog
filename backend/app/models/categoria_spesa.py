@@ -9,9 +9,10 @@ class CategoriaSpesa(Base):
 
     __table_args__ = (
         UniqueConstraint(
+            "utente_id",
             "categoria_padre_id",
             "nome",
-            name="uq_categoria_spesa_padre_nome"
+            name="uq_categoria_spesa_utente_padre_nome"
         ),
     )
 
@@ -20,16 +21,18 @@ class CategoriaSpesa(Base):
         autoincrement=True
     )
 
+    utente_id: Mapped[int | None] = mapped_column(
+        ForeignKey("utente.id_utente", ondelete="RESTRICT"),
+        nullable=True
+    )
+
     categoria_padre_id: Mapped[int | None] = mapped_column(
-        ForeignKey(
-            "categoria_spesa.id_categoria",
-            ondelete="RESTRICT"
-        ),
+        ForeignKey("categoria_spesa.id_categoria", ondelete="RESTRICT"),
         nullable=True
     )
 
     nome: Mapped[str] = mapped_column(
-        String(200),
+        String(200, collation="utf8mb4_uca1400_as_ci"),
         nullable=False
     )
 

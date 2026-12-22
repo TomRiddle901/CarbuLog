@@ -4,22 +4,33 @@
 
 Il backend di CarbuLog e il database MariaDB vengono eseguiti tramite Docker e Docker Compose.
 
-Questa scelta permette di isolare i servizi, gestire le rispettive dipendenze e mantenere un ambiente di sviluppo riproducibile.
+Questa scelta permette di isolare i servizi, gestire le rispettive dipendenze e mantenere un ambiente di sviluppo riproducibile, separando la configurazione locale da quella destinata alla produzione.
 
-La configurazione attuale comprende due container:
+La configurazione comprende due container:
 
 - `carbulog-backend`: esegue l'applicazione FastAPI.
 - `carbulog-database`: esegue il database MariaDB.
 
+Il progetto utilizza due file Docker Compose:
+
+- `docker-compose.yml`: configurazione principale, utilizzabile sia in sviluppo sia in produzione.
+- `docker-compose.override.yml`: configurazione aggiuntiva caricata automaticamente durante lo sviluppo locale.
+
 ## 2. Docker Compose
 
-Il file di configurazione si trova in:
+I file di configurazione si trovano nella cartella:
 
-`backend/docker-compose.yml`
+`backend/`
 
-Docker Compose definisce i servizi, le porte, i volumi, le variabili d'ambiente e le dipendenze tra i container.
+### 2.1 Configurazione principale
 
-### 2.1 Servizio Backend
+Il file `docker-compose.yml` definisce i servizi, le porte, le variabili d'ambiente e le dipendenze tra i container.
+
+La configurazione principale non monta direttamente il codice sorgente o i test dal computer host.
+
+Questo permette di utilizzare l'immagine Docker costruita a partire dal Dockerfile, nella quale sono già inclusi i componenti necessari all'esecuzione dell'applicazione.
+
+### 2.2 Servizio Backend
 
 Il servizio `backend` costruisce la propria immagine utilizzando il Dockerfile presente nella cartella `backend`.
 
@@ -30,14 +41,14 @@ Configurazione principale:
 | Nome container | `carbulog-backend` | Nome assegnato al container |
 | Porta | `8000:8000` | Pubblicazione della porta dell'API |
 | Riavvio | `unless-stopped` | Riavvio automatico, salvo arresto manuale |
-| Volume | `./app:/app/app` | Montaggio del codice sorgente |
+| Immagine | Costruita localmente | Contiene applicazione e dipendenze |
 | Dipendenza | `database` | Attende che MariaDB sia pronto |
 
 La porta 8000 viene utilizzata da Uvicorn per esporre l'API FastAPI.
 
-Il volume permette di modificare il codice sorgente durante lo sviluppo senza dover ricostruire continuamente l'immagine.
+La configurazione principale non prevede volumi di sviluppo per il backend. Il codice applicativo e le migrazioni vengono inclusi nell'immagine durante la fase di build.
 
-### 2.2 Servizio Database
+### 2.3 Servizio Database
 
 Il servizio `database` utilizza l'immagine ufficiale:
 
@@ -55,7 +66,7 @@ Configurazione principale:
 
 La porta 3306 non viene pubblicata direttamente sull'host: il database è raggiungibile dagli altri servizi attraverso la rete interna di Docker Compose.
 
-### 2.3 Dipendenza tra i servizi
+### 2.4 Dipendenza tra i servizi
 
 Il backend utilizza la proprietà `depends_on` con la condizione:
 
@@ -68,6 +79,34 @@ Il controllo utilizza il comando:
 `healthcheck.sh --connect --innodb_initialized`
 
 Con questa verifica si controlla che MariaDB sia inizializzato e pronto a ricevere connessioni.
+
+### 2.5 Configurazione di sviluppo
+
+Il file:
+
+`backend/docker-compose.override.yml`
+
+contiene le impostazioni aggiuntive utilizzate nell'ambiente di sviluppo locale.
+
+Docker Compose carica automaticamente questo file quando viene eseguito dalla cartella `backend`, insieme al file principale `docker-compose.yml`.
+
+La configurazione aggiuntiva prevede:
+
+| Volume | Destinazione | Funzione |
+|---|---|---|
+| `./app` | `/app/app` | Montaggio del codice sorgente |
+| `./migrations` | `/app/migrations` | Montaggio delle migrazioni |
+| `./tests` | `/app/tests` | Disponibilità dei test automatici |
+
+Il montaggio dei volumi permette di modificare i file sul computer host senza dover ricostruire continuamente l'immagine Docker.
+
+La configurazione di sviluppo sostituisce inoltre il comando di avvio del container con Uvicorn in modalità:
+
+`--reload`
+
+In questo modo l'applicazione viene riavviata automaticamente quando vengono rilevate modifiche al codice.
+
+I test automatici sono disponibili esclusivamente nel container di sviluppo e non vengono copiati nell'immagine di produzione.
 
 ## 3. Dockerfile
 
@@ -91,10 +130,13 @@ La directory di lavoro all'interno del container è:
 
 ### 3.3 Variabili d'ambiente
 
-Sono definite due variabili:
+Sono definite tre variabili:
 
 - `PYTHONDONTWRITEBYTECODE=1`: evita la generazione dei file `.pyc`.
 - `PYTHONUNBUFFERED=1`: rende immediata la visualizzazione dell'output di Python, facilitando la consultazione dei log.
+- `PYTHONPATH=/app`: aggiunge la directory `/app` ai percorsi di ricerca dei moduli Python.
+
+Quest'ultima impostazione permette a Python e pytest di individuare correttamente il package `app`.
 
 ### 3.4 Installazione delle dipendenze
 
@@ -102,17 +144,25 @@ Il Dockerfile copia `requirements.txt` nell'immagine e installa le dipendenze tr
 
 `pip install --no-cache-dir -r requirements.txt`
 
-Successivamente copia il codice sorgente della cartella `app` all'interno dell'immagine.
+Successivamente copia nell'immagine:
+
+- La cartella `app`, contenente il codice applicativo.
+- La cartella `migrations`, contenente le revisioni Alembic.
+- Il file `alembic.ini`, contenente la configurazione di Alembic.
+
+I test automatici non vengono copiati nell'immagine.
 
 ### 3.5 Avvio dell'applicazione
 
-Il container avvia Uvicorn con il comando:
+Il comando predefinito del Dockerfile avvia Uvicorn:
 
-`uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`
+`uvicorn app.main:app --host 0.0.0.0 --port 8000`
 
 L'opzione `--host 0.0.0.0` permette al server di ricevere connessioni dall'esterno del container.
 
-L'opzione `--reload` abilita il riavvio automatico dell'applicazione quando vengono rilevate modifiche al codice. È utilizzata nell'ambiente di sviluppo e dovrà essere rivalutata per la configurazione di produzione.
+Il comando predefinito non utilizza `--reload`, in modo da essere adatto all'esecuzione in produzione.
+
+Durante lo sviluppo, il comando viene sostituito dalla configurazione presente in `docker-compose.override.yml`, che abilita il riavvio automatico.
 
 ## 4. Variabili d'ambiente
 
@@ -124,18 +174,34 @@ Il modello di configurazione è disponibile in:
 
 `backend/.env.example`
 
-Le variabili attualmente utilizzate sono:
+Le variabili utilizzate sono:
 
 | Variabile | Funzione |
 |---|---|
 | `MARIADB_ROOT_PASSWORD` | Password dell'utente amministratore MariaDB |
-| `MARIADB_DATABASE` | Nome del database da inizializzare |
+| `MARIADB_DATABASE` | Nome del database |
 | `MARIADB_USER` | Nome dell'utente applicativo |
 | `MARIADB_PASSWORD` | Password dell'utente applicativo |
+| `JWT_SECRET` | Segreto utilizzato per la firma dei token JWT |
+
+Docker Compose utilizza queste variabili per configurare il database e costruire la stringa di connessione del backend.
+
+Il backend riceve inoltre:
+
+| Variabile | Valore predefinito | Funzione |
+|---|---|---|
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Durata degli access token |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `30` | Durata dei refresh token |
 
 Il file `.env` non deve essere inserito nel repository Git perché contiene informazioni riservate.
 
 Il file `.env.example` può essere versionato perché rappresenta un modello di configurazione. I valori di esempio presenti sono destinati esclusivamente allo sviluppo e non devono essere utilizzati in produzione.
+
+Le credenziali devono essere robuste, univoche e conservate in modo sicuro.
+
+La modifica delle password MariaDB nel file `.env` deve essere accompagnata dall'aggiornamento delle credenziali degli account corrispondenti direttamente nel database.
+
+La modifica di `JWT_SECRET` invalida i token JWT firmati con il precedente segreto.
 
 ## 5. Connessione tra Backend e Database
 
@@ -156,6 +222,8 @@ I suoi componenti sono:
 
 Il nome `database` viene risolto automaticamente attraverso la rete interna creata da Docker Compose.
 
+Il backend non deve utilizzare `localhost` per collegarsi a MariaDB, perché i due servizi si trovano in container distinti.
+
 ## 6. Persistenza dei dati
 
 Il database utilizza un volume Docker denominato:
@@ -169,6 +237,10 @@ Il volume viene montato nella directory:
 Questa configurazione permette di conservare i dati anche quando i container vengono arrestati, eliminati o ricreati.
 
 La persistenza del volume non sostituisce un sistema di backup: i dati devono essere comunque protetti attraverso procedure dedicate.
+
+La ricostruzione dell'immagine del backend non modifica il volume del database.
+
+L'arresto dei servizi o la ricreazione dei container non comporta la cancellazione dei dati persistenti, purché non venga richiesto esplicitamente di eliminare i volumi.
 
 ## 7. File .dockerignore
 
@@ -185,19 +257,26 @@ Attualmente esclude:
 - `.idea/`
 - `.vscode/`
 - `tests/`
-- `migrations/`
 
-Queste esclusioni evitano di trasferire nell'immagine file temporanei, configurazioni riservate e strumenti non necessari all'esecuzione corrente.
+La cartella `tests/` viene esclusa dall'immagine perché i test sono disponibili tramite il volume aggiuntivo della configurazione di sviluppo.
 
-Quando verranno integrate le migrazioni Alembic e i test automatici, sarà necessario rivalutare le esclusioni di `migrations/` e `tests/` in base alle modalità di esecuzione scelte.
+La cartella `migrations/` non deve essere esclusa dal contesto di build, perché viene copiata nell'immagine Docker ed è necessaria per l'esecuzione di Alembic.
+
+L'esclusione di `.env` impedisce che le credenziali vengano inserite accidentalmente nell'immagine.
 
 ## 8. Comandi principali
 
 I comandi Docker Compose devono essere eseguiti dalla cartella `backend`.
 
-Avvio e costruzione dei container:
+### 8.1 Ambiente di sviluppo
+
+Avvio dei servizi con costruzione dell'immagine:
 
 `sudo docker compose up --build -d`
+
+Ricostruzione e ricreazione del backend:
+
+`sudo docker compose up -d --build --force-recreate backend`
 
 Visualizzazione dello stato:
 
@@ -215,26 +294,76 @@ Arresto dei servizi:
 
 `sudo docker compose down`
 
-L'arresto dei container tramite `docker compose down` non elimina il volume nominato `mariadb_data`.
+### 8.2 Test automatici
 
-**Attenzione:** il comando `sudo docker compose down -v` elimina anche i volumi dichiarati nel progetto e può comportare la perdita dei dati del database.
+I test vengono eseguiti all'interno del container backend:
+
+`sudo docker compose exec backend pytest -v`
+
+La configurazione di sviluppo rende disponibile la cartella `tests/` all'interno del container.
+
+Il percorso `/app` è già configurato tramite `PYTHONPATH`, quindi non è necessario specificarlo manualmente durante l'esecuzione di pytest.
+
+### 8.3 Produzione
+
+Per utilizzare esclusivamente la configurazione principale, senza caricare automaticamente l'override di sviluppo, bisogna specificare esplicitamente il file Compose:
+
+`sudo docker compose -f docker-compose.yml up -d --build`
+
+In questo modo:
+
+- Non vengono montati i volumi locali del codice.
+- Non viene montata la cartella dei test.
+- Uvicorn utilizza il comando predefinito del Dockerfile, senza `--reload`.
+- Il backend utilizza il codice incluso nell'immagine Docker.
+
+Anche gli altri comandi destinati alla gestione dell'ambiente di produzione devono utilizzare esplicitamente `-f docker-compose.yml`, per evitare di caricare l'override locale.
+
+### 8.4 Attenzione alla persistenza
+
+Il comando:
+
+`sudo docker compose down`
+
+arresta e rimuove i container e la rete del progetto, ma non elimina il volume nominato `mariadb_data`.
+
+**Attenzione:** il comando:
+
+`sudo docker compose down -v`
+
+elimina anche i volumi dichiarati nel progetto e può comportare la perdita dei dati del database.
+
+Non utilizzare quest'ultimo comando su un ambiente contenente dati da conservare.
 
 ## 9. Sicurezza e produzione
 
-La configurazione attuale è destinata allo sviluppo.
+La configurazione principale è predisposta per separare l'esecuzione dell'applicazione dall'ambiente di sviluppo.
 
-Prima di un eventuale utilizzo in produzione sarà necessario:
+Prima di un utilizzo effettivo in produzione sarà comunque necessario:
 
 - Utilizzare password robuste e univoche.
 - Non distribuire il file `.env`.
+- Proteggere il segreto JWT.
 - Rivedere l'esposizione delle porte sull'host.
-- Disabilitare `--reload`.
-- Valutare una configurazione dedicata per la gestione dei log.
-- Predisporre backup periodici del database.
 - Configurare HTTPS e le opportune misure di sicurezza dell'API.
+- Predisporre backup periodici del database.
+- Definire una procedura di ripristino dei backup.
+- Gestire in modo controllato le migrazioni Alembic.
+- Valutare una configurazione dedicata per la gestione e la conservazione dei log.
+- Verificare gli aggiornamenti delle immagini Docker e delle dipendenze.
+
+La configurazione di produzione non deve utilizzare `--reload` né montare direttamente il codice sorgente dal computer host.
 
 ## 10. Aggiornamento del documento
 
-Il documento deve essere aggiornato quando cambiano la configurazione Docker, le immagini utilizzate, i servizi, i volumi, le porte o le modalità di esecuzione del backend.
+Il documento deve essere aggiornato quando cambiano:
 
-**Stato del documento:** prima versione – 11 dicembre 2026.
+- La configurazione Docker.
+- Le immagini utilizzate.
+- I servizi e le relative dipendenze.
+- I volumi e le porte.
+- Le variabili d'ambiente.
+- Le modalità di esecuzione in sviluppo e produzione.
+- Le procedure di build, test e distribuzione.
+
+**Stato del documento:** aggiornamento – 22 dicembre 2026

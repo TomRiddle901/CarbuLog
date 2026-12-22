@@ -16,6 +16,10 @@ class Promemoria(Base):
             "data_scadenza IS NOT NULL OR chilometraggio_scadenza IS NOT NULL",
             name="ck_promemoria_almeno_una_scadenza"
         ),
+        CheckConstraint(
+            "chilometraggio_scadenza IS NULL OR chilometraggio_scadenza >= 0",
+            name="ck_promemoria_chilometraggio_non_negativo"
+        ),
     )
 
     id_promemoria: Mapped[int] = mapped_column(
@@ -61,7 +65,8 @@ class Promemoria(Base):
 
     stato: Mapped[str] = mapped_column(
         String(20),
-        nullable=False
+        nullable=False,
+        default="ATTIVO"
     )
 
     veicolo = relationship("Veicolo")
