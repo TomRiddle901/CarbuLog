@@ -10,6 +10,7 @@ from app.api.routers.categorie_spesa import router as categoria_spesa_router
 from app.api.routers.veicoli import router as veicoli_router
 from app.api.routers.condivisioni import router as condivisioni_router
 from app.api.routers.manutenzioni import router as manutenzioni_router
+from app.api.routers.promemoria import router as promemoria_router
 
 app = FastAPI(
     title = "CarbuLog API",
@@ -24,6 +25,7 @@ app.include_router(categoria_spesa_router)
 app.include_router(veicoli_router)
 app.include_router(condivisioni_router)
 app.include_router(manutenzioni_router)
+app.include_router(promemoria_router)
 
 @app.get("/health", tags=["Health"])
 async def healt_check():
