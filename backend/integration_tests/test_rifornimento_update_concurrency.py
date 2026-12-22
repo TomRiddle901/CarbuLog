@@ -87,7 +87,7 @@ def main():
 
         with SessionLocal() as db:
             alimentazione = Alimentazione(
-                nome=f"Benzina_UPDATE_TEST_{identificativo}",
+                nome = f"Benzina_UPD_{uuid4().hex[:8]}",
                 unita_predefinita="L"
             )
 
