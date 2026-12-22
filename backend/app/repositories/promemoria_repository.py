@@ -29,10 +29,7 @@ def get_by_veicolo_and_id(
 
     return db.scalars(query).first()
 
-def crate(
-        db: Session,
-        dati: dict
-) -> Promemoria:
+def create(db: Session, dati: dict) -> Promemoria:
     promemoria = Promemoria(**dati)
 
     db.add(promemoria)
