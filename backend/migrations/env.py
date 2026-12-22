@@ -3,6 +3,7 @@ import os
 from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
+from sqlalchemy.engine import make_url
 
 from app.core.config import settings
 from app.database.base import Base
@@ -25,8 +26,7 @@ from app.models.sessione import Sessione
 # Configurazione di Alembic
 config = context.config
 
-database_url = settings.DATABASE_URL
-
+database_url = make_url(settings.DATABASE_URL)
 database_name = os.getenv("ALEMBIC_DATABASE")
 
 if database_name:
@@ -55,7 +55,7 @@ def run_migrazions_online() -> None:
     """Esegue le migrazioni utilizzando una connessione al database"""
 
     connectable = create_engine(
-        settings.database_url,
+        database_url,
         poolclass = pool.NullPool,
     )
 
