@@ -106,7 +106,7 @@ def verifica_coerenza_chilometraggio(
         raise HTTPException(
             status_code=422,
             detail=(
-                "Il chilomentraggio non può essere superiore a quello del rifornimento successivo "
+                "Il chilometraggio non può essere superiore a quello del rifornimento successivo "
                 f"({successivo.chilometraggio} km)"
             )
         )
@@ -304,21 +304,42 @@ def modifica_rifornimento(
                     detail="Veicolo non trovato"
                 )
 
-        # RIcarica il rifornimento dopo aver acquisito i lock
-        rifornimento = rifornimento_repository.get_by_id(db, rifornimento_id)
+        # Ricarica il rifornimento dopo aver acquisito i lock
+        rifornimento = rifornimento_repository.get_by_id(
+            db,
+            rifornimento_id
+        )
 
-        if rifornimento is None or rifornimento.veicolo_id != veicolo_id:
+        if rifornimento is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Il rifornimento è stato modificato da un'altra operazione"
+            )
+
+        # Forza il recupero dei valori aggiornati dal database
+        db.refresh(rifornimento)
+
+        if rifornimento.veicolo_id != veicolo_id:
             raise HTTPException(
                 status_code=409,
                 detail="Il rifornimento è stato modificato da un'altra operazione"
             )
 
         # Ricontrolla i permessi sul record aggiornato
-        if veicolo_origine.proprietario_id != utente_id and rifornimento.created_by != utente_id:
+        if (
+                veicolo_origine.proprietario_id != utente_id
+                and rifornimento.created_by != utente_id
+        ):
             raise HTTPException(
                 status_code=403,
                 detail="Non puoi modificare questo rifornimento"
             )
+
+        # Determina l'alimentazione dopo aver recuperato i dati aggiornati
+        alimentazione_id = dati_modifica.get(
+            "tipo_alimentazione",
+            rifornimento.tipo_alimentazione
+        )
 
         # Verifica che l'alimentazione sia associata al veicolo di destinazione
         alimentazione = verifica_alimentazione(
@@ -430,7 +451,7 @@ def modifica_rifornimento(
 
         verifica_coerenza_chilometraggio(
             db,
-            veicolo_id,
+            rifornimento.veicolo_id,
             rifornimento.data_ora,
             rifornimento.id_rifornimento,
             rifornimento.chilometraggio
