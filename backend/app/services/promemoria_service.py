@@ -6,12 +6,13 @@ from app.models.promemoria import Promemoria
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 from app.repositories import promemoria_repository
-from app.schemas.promemoria import PromemoriaCreate, PromemoriaResponse, PromemoriaUpdate
+from app.schemas.promemoria import PromemoriaCreate, PromemoriaUpdate
+
 
 def verifica_accesso_veicolo(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int
+    db: Session,
+    veicolo_id: int,
+    utente_id: int
 ) -> Veicolo:
     veicolo = db.scalar(
         select(Veicolo).where(Veicolo.id_veicolo == veicolo_id)
@@ -28,7 +29,7 @@ def verifica_accesso_veicolo(
 
     condivisione = db.scalar(
         select(Condivisione).where(
-            Condivisione.veicolo_id == veicolo,
+            Condivisione.veicolo_id == veicolo_id,
             Condivisione.utente_id == utente_id,
             Condivisione.stato == "ATTIVA",
             Condivisione.ruolo == "COLLABORATORE"
@@ -43,7 +44,8 @@ def verifica_accesso_veicolo(
 
     return veicolo
 
-def normalidda_dati_promemoria(dati: dict) -> dict:
+
+def normalizza_dati_promemoria(dati: dict) -> dict:
     if "titolo" in dati and dati["titolo"] is not None:
         titolo = dati["titolo"].strip()
 
@@ -55,39 +57,45 @@ def normalidda_dati_promemoria(dati: dict) -> dict:
 
         dati["titolo"] = titolo
 
-    if "descrizione" in dati["descrizione"] is not None:
+    if "descrizione" in dati and dati["descrizione"] is not None:
         descrizione = dati["descrizione"].strip()
 
         dati["descrizione"] = descrizione if descrizione else None
 
     return dati
 
-def verifica_scadenze(data_scadenza, chilometraggio_scadenza) -> None:
+
+def verifica_scadenze(
+    data_scadenza,
+    chilometraggio_scadenza
+) -> None:
     if data_scadenza is None and chilometraggio_scadenza is None:
         raise HTTPException(
             status_code=422,
-            detail="Deve essere specificata almeno un assenza"
+            detail="Deve essere specificata almeno una scadenza"
         )
 
+
 def get_promemoria_veicolo(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int
+    db: Session,
+    veicolo_id: int,
+    utente_id: int
 ) -> list[Promemoria]:
     verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
     return promemoria_repository.get_by_veicolo(db, veicolo_id)
 
+
 def crea_promemoria(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int,
-        dati: PromemoriaCreate
+    db: Session,
+    veicolo_id: int,
+    utente_id: int,
+    dati: PromemoriaCreate
 ) -> Promemoria:
     verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
     dati_creazione = dati.model_dump()
-    dati_creazione = normalidda_dati_promemoria(dati_creazione)
+    dati_creazione = normalizza_dati_promemoria(dati_creazione)
 
     verifica_scadenze(
         dati_creazione["data_scadenza"],
@@ -98,10 +106,13 @@ def crea_promemoria(
     dati_creazione["utente_id"] = utente_id
 
     try:
-        nuovo_promemoria = promemoria_repository.crate(db, dati_creazione)
+        nuovo_promemoria = promemoria_repository.create(
+            db,
+            dati_creazione
+        )
 
         db.commit()
-        db.refresh(dati_creazione)
+        db.refresh(nuovo_promemoria)
 
         return nuovo_promemoria
 
@@ -109,16 +120,25 @@ def crea_promemoria(
         db.rollback()
         raise
 
-def modifica_promemoria(
-        db: Session,
-        veicolo_id: int,
-        promemoria_id: int,
-        utente_id: int,
-        dati: PromemoriaUpdate
-) -> Promemoria:
-    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
-    promemoria = promemoria_repository.get_by_veicolo_and_id(db, veicolo_id, promemoria_id)
+def modifica_promemoria(
+    db: Session,
+    veicolo_id: int,
+    promemoria_id: int,
+    utente_id: int,
+    dati: PromemoriaUpdate
+) -> Promemoria:
+    veicolo = verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
+
+    promemoria = promemoria_repository.get_by_veicolo_and_id(
+        db,
+        veicolo_id,
+        promemoria_id
+    )
 
     if promemoria is None:
         raise HTTPException(
@@ -126,20 +146,32 @@ def modifica_promemoria(
             detail="Promemoria non trovato"
         )
 
-    if veicolo.proprietario_id != utente_id and promemoria.utente_id != utente_id:
+    if (
+        veicolo.proprietario_id != utente_id
+        and promemoria.utente_id != utente_id
+    ):
         raise HTTPException(
             status_code=403,
             detail="Non puoi modificare questo promemoria"
         )
 
-    dati_modifica = dati.model_dump()
-    dati_modifica = normalidda_dati_promemoria(dati_modifica)
+    dati_modifica = dati.model_dump(exclude_unset=True)
+    dati_modifica = normalizza_dati_promemoria(dati_modifica)
 
-    data_scadenza = dati_modifica.get("data_scadenza", promemoria.data_scadenza)
+    data_scadenza = dati_modifica.get(
+        "data_scadenza",
+        promemoria.data_scadenza
+    )
 
-    chilometraggio_scadenza = dati_modifica.get("chilometraggio_scadenza", promemoria.chilometraggio_scadenza)
+    chilometraggio_scadenza = dati_modifica.get(
+        "chilometraggio_scadenza",
+        promemoria.chilometraggio_scadenza
+    )
 
-    verifica_scadenze(data_scadenza, chilometraggio_scadenza)
+    verifica_scadenze(
+        data_scadenza,
+        chilometraggio_scadenza
+    )
 
     try:
         promemoria_repository.update(
@@ -157,23 +189,35 @@ def modifica_promemoria(
         db.rollback()
         raise
 
-def elimina_promemoria(
-        db: Session,
-        veicolo_id: int,
-        promemoria_id: int,
-        utente_id: int
-) -> None:
-    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
-    promemoria = promemoria_repository.get_by_veicolo_and_id(db, veicolo_id, promemoria_id)
+def elimina_promemoria(
+    db: Session,
+    veicolo_id: int,
+    promemoria_id: int,
+    utente_id: int
+) -> None:
+    veicolo = verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
+
+    promemoria = promemoria_repository.get_by_veicolo_and_id(
+        db,
+        veicolo_id,
+        promemoria_id
+    )
 
     if promemoria is None:
         raise HTTPException(
-            status_code=403,
+            status_code=404,
             detail="Promemoria non trovato"
         )
 
-    if veicolo.proprietario_id != utente_id and promemoria.utente_id != utente_id:
+    if (
+        veicolo.proprietario_id != utente_id
+        and promemoria.utente_id != utente_id
+    ):
         raise HTTPException(
             status_code=403,
             detail="Non puoi eliminare questo promemoria"
@@ -186,5 +230,3 @@ def elimina_promemoria(
     except Exception:
         db.rollback()
         raise
-
-    
