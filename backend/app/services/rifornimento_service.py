@@ -11,6 +11,7 @@ from app.models.veicolo_alimentazione import VeicoloAlimentazione
 from app.models.rifornimento import Rifornimento
 from app.schemas.rifornimento import RifornimentoCreate, RifornimentoUpdate
 from app.repositories import rifornimento_repository
+from app.repositories import veicolo_repository
 
 
 def verifica_accesso_veicolo(
@@ -81,6 +82,34 @@ def verifica_alimentazione(
         )
 
     return alimentazione
+
+def verifica_coerenza_chilometraggio(
+        db: Session,
+        veicolo_id: int,
+        data_ora,
+        rifornimento_id: int,
+        chilometraggio: int
+) -> None:
+    precedente = rifornimento_repository.get_precedente(db, veicolo_id, data_ora, rifornimento_id)
+    successivo = rifornimento_repository.get_successivo(db, veicolo_id, data_ora, rifornimento_id)
+
+    if precedente is not None and chilometraggio < precedente.chilometraggio:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Il chilometraggio non può essere inferiore a quello del rifornimento precedente "
+                f"({precedente.chilometraggio} km)"
+            )
+        )
+
+    if successivo is not None and chilometraggio > successivo.chilometraggio:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Il chilomentraggio non può essere superiore a quello del rifornimento successivo "
+                f"({successivo.chilometraggio} km)"
+            )
+        )
 
 
 def get_rifornimenti_veicolo(
