@@ -290,6 +290,36 @@ def modifica_rifornimento(
             utente_id
         )
 
+        for id_veicolo in sorted({
+            veicolo_id,
+            veicolo_destinazione_id
+        }):
+            veicolo_bloccato = (
+                veicolo_repository.get_by_id_for_update(db, id_veicolo)
+            )
+
+            if veicolo_bloccato is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Veicolo non trovato"
+                )
+
+        # RIcarica il rifornimento dopo aver acquisito i lock
+        rifornimento = rifornimento_repository.get_by_id(db, rifornimento_id)
+
+        if rifornimento is None or rifornimento.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=409,
+                detail="Il rifornimento è stato modificato da un'altra operazione"
+            )
+
+        # Ricontrolla i permessi sul record aggiornato
+        if veicolo_origine.proprietario_id != utente_id and rifornimento.created_by != utente_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Non puoi modificare questo rifornimento"
+            )
+
         # Verifica che l'alimentazione sia associata al veicolo di destinazione
         alimentazione = verifica_alimentazione(
             db,
@@ -396,6 +426,14 @@ def modifica_rifornimento(
             db,
             rifornimento,
             dati_modifica
+        )
+
+        verifica_coerenza_chilometraggio(
+            db,
+            veicolo_id,
+            rifornimento.data_ora,
+            rifornimento.id_rifornimento,
+            rifornimento.chilometraggio
         )
 
         db.commit()
