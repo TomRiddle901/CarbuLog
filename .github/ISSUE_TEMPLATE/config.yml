@@ -1,0 +1,10 @@
+blank_issues_enabled: false
+
+contact_links:
+  - name: Questions and Discussions
+    url: https://github.com/TomRiddle901/CarbuLog/discussions
+    about: Ask questions or discuss ideas about CarbuLog.
+
+  - name: Security Vulnerabilities
+    url: https://github.com/TomRiddle901/CarbuLog/security/advisories/new
+    about: Report security vulnerabilities privately. Please do not disclose them in public issues.
