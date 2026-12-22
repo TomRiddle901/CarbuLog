@@ -2,7 +2,7 @@
 
 **Percorso:** `backend/docs/api/endpoints.md`  
 **Versione API:** 1.0.0  
-**Stato:** backend in sviluppo; autenticazione, veicoli, condivisioni, rifornimenti, categorie di spesa, spese e manutenzioni implementati e sottoposti a test.
+**Stato:** backend in sviluppo; autenticazione, veicoli, condivisioni, rifornimenti, categorie di spesa, spese, manutenzioni e promemoria implementati e sottoposti a test.
 
 ---
 
@@ -115,6 +115,7 @@ Gli endpoint implementati sono suddivisi nelle seguenti categorie:
 - Categorie di spesa: consultazione e creazione delle categorie personali.
 - Spese: consultazione, creazione, modifica ed eliminazione delle spese associate ai veicoli.
 - Manutenzioni: consultazione, creazione, modifica ed eliminazione degli interventi di manutenzione.
+- Promemoria: consultazione, creazione, modifica ed eliminazione dei promemoria associati ai veicoli.
 
 ### 4.1 Health – Stato dell'API
 
@@ -1123,16 +1124,211 @@ I campi `prossima_scadenza` e `prossimo_chilometraggio` permettono di memorizzar
 
 Questi valori non generano automaticamente record nella tabella `promemoria`.
 
-La creazione e la gestione dei promemoria rimangono operazioni separate, che saranno esposte dagli endpoint del relativo modulo.
+La creazione e la gestione dei promemoria rimangono operazioni separate, esposte dagli endpoint del relativo modulo.
 
-## 11. Codici di stato HTTP
+## 11. Promemoria
+
+Router: `app/api/routers/promemoria.py`  
+Service: `app/services/promemoria_service.py`  
+Repository: `app/repositories/promemoria_repository.py`
+
+Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
+
+Il modulo permette di gestire promemoria associati ai veicoli, utilizzabili per tenere traccia di scadenze temporali o chilometriche.
+
+Un promemoria può avere una scadenza basata sulla data, sul chilometraggio oppure su entrambi i criteri.
+
+La gestione dei promemoria è indipendente dalla registrazione degli interventi di manutenzione.
+
+### 11.1 Modello dei dati
+
+Gli endpoint utilizzano gli schemi `PromemoriaCreate`, `PromemoriaUpdate` e `PromemoriaResponse`.
+
+| Campo | Tipo | Obbligatorio | Descrizione |
+|---|---|---|---|
+| `id_promemoria` | integer | Generato | Identificativo del promemoria |
+| `veicolo_id` | integer | Generato | Identificativo del veicolo associato |
+| `utente_id` | integer | Generato | Identificativo dell'autore |
+| `titolo` | string | Sì | Titolo del promemoria, massimo 150 caratteri |
+| `descrizione` | string o null | No | Descrizione aggiuntiva |
+| `data_scadenza` | date o null | No | Data entro cui effettuare l'attività |
+| `chilometraggio_scadenza` | integer o null | No | Chilometraggio al quale effettuare l'attività |
+| `stato` | string | Sì | Stato corrente del promemoria |
+
+Il campo `utente_id` viene determinato automaticamente dal backend in base all'utente autenticato. Il client non deve inviarlo.
+
+Il campo `veicolo_id` viene determinato attraverso il parametro del percorso.
+
+Lo stato iniziale viene impostato automaticamente dal modello ORM a `ATTIVO`.
+
+Gli stati ammessi sono:
+
+| Stato | Descrizione |
+|---|---|
+| `ATTIVO` | Promemoria ancora da completare |
+| `COMPLETATO` | Attività completata |
+| `ARCHIVIATO` | Promemoria archiviato |
+
+Il valore `ATTIVA` non è uno stato valido per i promemoria: è utilizzato esclusivamente per le condivisioni.
+
+### 11.2 Regole di validazione
+
+Il backend applica le seguenti regole:
+
+- Il titolo è obbligatorio e non può superare 150 caratteri.
+- Il titolo viene normalizzato rimuovendo gli spazi iniziali e finali; un titolo composto esclusivamente da spazi non è valido.
+- La descrizione è facoltativa. Una descrizione composta esclusivamente da spazi viene normalizzata a `NULL`.
+- Deve essere specificata almeno una scadenza tra `data_scadenza` e `chilometraggio_scadenza`.
+- Il chilometraggio di scadenza, quando specificato, non può essere negativo.
+- Lo stato deve essere uno tra `ATTIVO`, `COMPLETATO` e `ARCHIVIATO`.
+
+Durante una modifica, i campi non specificati mantengono il valore precedente.
+
+È possibile rimuovere una delle due scadenze soltanto se l'altra rimane valorizzata. Non è possibile eliminare entrambe le scadenze lasciando il promemoria senza alcun criterio di scadenza.
+
+### 11.3 POST – Creazione promemoria
+
+**Percorso:** `POST /api/veicoli/{veicolo_id}/promemoria`
+
+**Schema:** `PromemoriaCreate`
+
+Crea un nuovo promemoria associato al veicolo indicato.
+
+Esempio di richiesta:
+
+```json
+{
+    "titolo": "Rinnovo assicurazione",
+    "descrizione": "Verificare il rinnovo della polizza",
+    "data_scadenza": "2027-01-31",
+    "chilometraggio_scadenza": null
+}
+```
+
+È possibile creare un promemoria basato esclusivamente sul chilometraggio:
+
+```json
+{
+    "titolo": "Controllo pneumatici",
+    "descrizione": "Verificare lo stato degli pneumatici",
+    "data_scadenza": null,
+    "chilometraggio_scadenza": 50000
+}
+```
+
+Il backend:
+
+- Verifica che il veicolo esista e sia accessibile all'utente.
+- Determina automaticamente l'autore del promemoria.
+- Normalizza titolo e descrizione.
+- Verifica che sia presente almeno una scadenza.
+- Verifica che il chilometraggio non sia negativo, quando specificato.
+- Imposta automaticamente lo stato iniziale a `ATTIVO`.
+
+**Risposta:** `201 Created`
+
+Restituisce `PromemoriaResponse`.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+- `422 Unprocessable Entity`: dati non validi, titolo mancante o non valido, assenza di scadenze oppure chilometraggio negativo.
+
+### 11.4 GET – Elenco promemoria
+
+**Percorso:** `GET /api/veicoli/{veicolo_id}/promemoria`
+
+Restituisce tutti i promemoria associati al veicolo.
+
+I risultati vengono ordinati dal repository utilizzando la data di scadenza, il chilometraggio di scadenza e l'identificativo del promemoria come criteri successivi.
+
+Il proprietario e i collaboratori con condivisione attiva possono consultare tutti i promemoria del veicolo, indipendentemente dall'autore.
+
+**Risposta:** `200 OK`
+
+Restituisce una lista di oggetti `PromemoriaResponse`.
+
+La risposta è una lista anche quando è presente un solo promemoria o nessun promemoria.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `404 Not Found`: veicolo inesistente o non accessibile.
+
+### 11.5 PATCH – Modifica promemoria
+
+**Percorso:** `PATCH /api/veicoli/{veicolo_id}/promemoria/{promemoria_id}`
+
+**Schema:** `PromemoriaUpdate`
+
+Modifica parzialmente un promemoria esistente.
+
+I campi non specificati mantengono il valore precedente.
+
+Il titolo, quando specificato, non può essere impostato a `NULL` e non può essere composto esclusivamente da spazi.
+
+La descrizione e le singole scadenze possono essere impostate a `NULL`, rispettando la regola secondo cui deve rimanere almeno una scadenza valorizzata.
+
+Lo stato può essere modificato esclusivamente utilizzando uno dei valori ammessi: `ATTIVO`, `COMPLETATO` o `ARCHIVIATO`.
+
+**Permessi:**
+
+- Proprietario: può modificare tutti i promemoria del veicolo.
+- Collaboratore: può modificare esclusivamente i promemoria da lui creati.
+
+Il backend verifica che il promemoria appartenga al veicolo indicato nel percorso.
+
+**Risposta:** `200 OK`
+
+Restituisce `PromemoriaResponse` aggiornato.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: collaboratore che tenta di modificare un promemoria non proprio.
+- `404 Not Found`: veicolo o promemoria inesistente oppure non accessibile.
+- `422 Unprocessable Entity`: richiesta vuota, titolo non valido, stato non ammesso, chilometraggio negativo oppure rimozione di entrambe le scadenze.
+
+### 11.6 DELETE – Eliminazione promemoria
+
+**Percorso:** `DELETE /api/veicoli/{veicolo_id}/promemoria/{promemoria_id}`
+
+Elimina definitivamente un promemoria.
+
+Il backend verifica che il promemoria appartenga al veicolo indicato nel percorso.
+
+**Permessi:**
+
+- Proprietario: può eliminare qualsiasi promemoria del veicolo.
+- Collaboratore: può eliminare esclusivamente i promemoria da lui creati.
+
+**Risposta:** `204 No Content`
+
+La risposta non contiene un corpo.
+
+**Errori principali:**
+
+- `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: collaboratore che tenta di eliminare un promemoria non proprio.
+- `404 Not Found`: veicolo o promemoria inesistente oppure non accessibile.
+
+### 11.7 Relazione con le manutenzioni
+
+La manutenzione registra un intervento già effettuato e può contenere informazioni sulle scadenze del successivo intervento.
+
+Il promemoria rappresenta invece un'attività da ricordare e gestire autonomamente.
+
+La creazione di una manutenzione non genera automaticamente un promemoria e la creazione di un promemoria non modifica le registrazioni di manutenzione.
+
+## 12. Codici di stato HTTP
 
 Gli endpoint implementati possono utilizzare i seguenti codici:
 
 | Codice | Significato | Utilizzo |
 |---|---|---|
 | `200 OK` | Richiesta completata | Consultazione, login, rinnovo token e aggiornamento |
-| `201 Created` | Risorsa creata | Registrazione, creazione veicolo, invito, rifornimento, categoria, spesa e manutenzione |
+| `201 Created` | Risorsa creata | Registrazione, creazione veicolo, invito, rifornimento, categoria, spesa, manutenzione e promemoria |
 | `204 No Content` | Operazione completata senza corpo | Logout, eliminazioni e annullamento invito |
 | `400 Bad Request` | Richiesta non accettabile secondo la logica applicativa | Alimentazione non associata al veicolo |
 | `401 Unauthorized` | Autenticazione non valida | Token assente, non valido o scaduto; credenziali errate |
@@ -1144,7 +1340,7 @@ Gli endpoint implementati possono utilizzare i seguenti codici:
 
 FastAPI utilizza HTTP `422` per gli errori di validazione delle richieste. Gli errori applicativi vengono gestiti dai service attraverso le eccezioni HTTP previste.
 
-## 12. Documentazione interattiva
+## 13. Documentazione interattiva
 
 FastAPI genera automaticamente la documentazione OpenAPI.
 
@@ -1156,7 +1352,7 @@ Gli indirizzi disponibili nell'ambiente locale sono:
 
 Attraverso Swagger UI è possibile consultare gli endpoint, gli schemi, le risposte e i codici HTTP, oltre a eseguire richieste di prova.
 
-## 13. Schemi Pydantic
+## 14. Schemi Pydantic
 
 Gli schemi sono organizzati nella directory:
 
@@ -1173,12 +1369,11 @@ Gli schemi sono organizzati nella directory:
 | Categoria di spesa | `CategoriaSpesaCreate`, `CategoriaSpesaResponse` |
 | Spesa | `SpesaCreate`, `SpesaUpdate`, `SpesaResponse` |
 | Manutenzione | `ManutenzioneCreate`, `ManutenzioneUpdate`, `ManutenzioneResponse` |
+| Promemoria | `PromemoriaCreate`, `PromemoriaUpdate`, `PromemoriaResponse` |
 
 Le alimentazioni dispongono di schemi, ma non hanno ancora endpoint autonomi di gestione.
 
-Gli schemi dei promemoria non sono inclusi tra quelli attualmente implementati.
-
-## 14. Stato dell'implementazione
+## 15. Stato dell'implementazione
 
 | Modulo | Schemi | Repository | Service | Router/API | Test |
 |---|---|---|---|---|---|
@@ -1190,11 +1385,11 @@ Gli schemi dei promemoria non sono inclusi tra quelli attualmente implementati.
 | Categorie di spesa | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Spese | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Manutenzioni | Implementati | Implementato | Implementato | Implementati | Implementati |
-| Promemoria | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
+| Promemoria | Implementati | Implementato | Implementato | Implementati | Implementati |
 | Statistiche | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
 | Sincronizzazione | Da progettare | Da progettare | Da progettare | Da progettare | Da progettare |
 
-### 14.1 Elenco degli endpoint implementati
+### 15.1 Elenco degli endpoint implementati
 
 **Health**
 
@@ -1253,18 +1448,24 @@ Gli schemi dei promemoria non sono inclusi tra quelli attualmente implementati.
 - `PATCH /api/veicoli/{veicolo_id}/manutenzioni/{manutenzione_id}`
 - `DELETE /api/veicoli/{veicolo_id}/manutenzioni/{manutenzione_id}`
 
-### 14.2 Attività successive
+**Promemoria**
+
+- `GET /api/veicoli/{veicolo_id}/promemoria`
+- `POST /api/veicoli/{veicolo_id}/promemoria`
+- `PATCH /api/veicoli/{veicolo_id}/promemoria/{promemoria_id}`
+- `DELETE /api/veicoli/{veicolo_id}/promemoria/{promemoria_id}`
+
+### 15.2 Attività successive
 
 Devono ancora essere progettati e realizzati:
 
-- Il modulo per la gestione dei promemoria.
 - Gli endpoint per la consultazione delle statistiche.
 - Gli endpoint necessari alla sincronizzazione dei dati con l'applicazione Android.
 - Eventuali endpoint autonomi per la consultazione delle tipologie di alimentazione.
 
 La presenza di modelli o schemi Pydantic non implica che una funzionalità sia già accessibile tramite API REST.
 
-## 15. Sicurezza
+## 16. Sicurezza
 
 Le richieste protette devono utilizzare access token Bearer.
 
@@ -1281,7 +1482,7 @@ Le variabili contenenti credenziali e segreti devono essere conservate in file n
 
 In produzione l'API deve essere esposta tramite HTTPS.
 
-## 16. Aggiornamento del documento
+## 17. Aggiornamento del documento
 
 La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modificati o rimossi:
 
@@ -1298,4 +1499,4 @@ La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modifi
 
 Gli elementi ancora in fase di progettazione devono essere identificati come tali e non descritti come funzionalità già disponibili.
 
-**Stato del documento:** aggiornato al 21 dicembre 2026
+**Stato del documento:** aggiornato al 22 dicembre 2026
