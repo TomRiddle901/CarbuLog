@@ -1,9 +1,11 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
 class CondivisioneCreate(BaseModel):
     email: EmailStr
+    ruolo: Literal["COLLABORATORE", "LETTORE"] = "COLLABORATORE"
 
 class CondivisioneResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
