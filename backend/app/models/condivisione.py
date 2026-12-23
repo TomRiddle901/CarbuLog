@@ -22,7 +22,7 @@ class Condivisione(Base):
             name="uq_condivisione_utente_veicolo"
         ),
         CheckConstraint(
-            "ruolo = 'COLLABORATORE'",
+            "ruolo IN ('COLLABORATORE', 'LETTORE')",
             name="ck_condivisione_ruolo"
         ),
         CheckConstraint(
