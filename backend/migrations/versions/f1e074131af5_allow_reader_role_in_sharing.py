@@ -19,10 +19,45 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
-    pass
+    """Consente COLLABORATORE e LETTORE nelle condivisioni."""
+
+    op.execute(
+        "ALTER TABLE condivisione "
+        "DROP CONSTRAINT ck_condivisione_ruolo"
+    )
+
+    op.execute(
+        "ALTER TABLE condivisione "
+        "ADD CONSTRAINT ck_condivisione_ruolo "
+        "CHECK (ruolo IN ('COLLABORATORE', 'LETTORE'))"
+    )
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
-    pass
+    """Ripristina il vincolo originale, se non esistono LETTORI."""
+
+    connessione = op.get_bind()
+
+    lettori = connessione.execute(
+        sa.text(
+            "SELECT COUNT(*) FROM condivisione "
+            "WHERE ruolo = 'LETTORE'"
+        )
+    ).scalar_one()
+
+    if lettori > 0:
+        raise RuntimeError(
+            "Impossibile eseguire il downgrade: "
+            "esistono condivisioni con ruolo LETTORE."
+        )
+
+    op.execute(
+        "ALTER TABLE condivisione "
+        "DROP CONSTRAINT ck_condivisione_ruolo"
+    )
+
+    op.execute(
+        "ALTER TABLE condivisione "
+        "ADD CONSTRAINT ck_condivisione_ruolo "
+        "CHECK (ruolo = 'COLLABORATORE')"
+    )
