@@ -42,7 +42,10 @@ CarbuLog è progettato per offrire le seguenti funzionalità:
 - **Promemoria:** gestione di scadenze come tagliando, bollo auto e assicurazione.
 - **Statistiche:** analisi dei costi per chilometro, andamento settimanale e mensile.
 - **Previsioni:** strumenti per stimare l'andamento futuro delle spese.
-- **Condivisione:** possibilità di condividere i veicoli con altri utenti, assegnando specifici permessi.
+- **Condivisione:** possibilità di condividere i veicoli con altri utenti attraverso due ruoli:
+  - **Collaboratore:** può visualizzare i dati del veicolo, creare rifornimenti, spese, manutenzioni e promemoria, e modificare o eliminare esclusivamente i record creati da lui.
+  - **Lettore:** può soltanto visualizzare i dati del veicolo e i relativi record.
+  - **Proprietario:** mantiene il controllo completo del veicolo, dei suoi dati, di tutti i record e della gestione delle condivisioni.
 - **Sincronizzazione:** gestione centralizzata dei dati attraverso il backend.
 
 Le funzionalità sono in fase di sviluppo e integrazione progressiva. La disponibilità effettiva dipende dallo stato di avanzamento dei singoli componenti.
@@ -161,7 +164,9 @@ Il backend implementa:
 - Password protette tramite Argon2.
 - Gestione delle sessioni con refresh token.
 - Controllo degli accessi alle risorse.
-- Separazione tra proprietari e collaboratori dei veicoli.
+- Controllo degli accessi ai veicoli basato sui ruoli di proprietario, collaboratore e lettore.
+- Autorizzazioni differenziate per visualizzazione, creazione, modifica ed eliminazione dei record.
+- Protezione dei dati anagrafici e della gestione delle condivisioni, riservate al proprietario.
 - Gestione delle credenziali tramite variabili d'ambiente.
 
 Le informazioni sensibili non devono essere pubblicate nel repository.
