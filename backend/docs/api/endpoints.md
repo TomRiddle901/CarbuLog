@@ -317,7 +317,7 @@ Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
 Restituisce i veicoli:
 
 - Di proprietà dell'utente autenticato.
-- Condivisi con l'utente tramite una collaborazione nello stato `ATTIVA`.
+- Condivisi con l'utente tramite una condivisione nello stato `ATTIVA`, con ruolo `COLLABORATORE` oppure `LETTORE`.
 
 I veicoli non accessibili non vengono restituiti.
 
@@ -331,7 +331,11 @@ Restituisce una lista di oggetti `VeicoloResponse`, comprendenti le relative ali
 
 Restituisce i dati del veicolo identificato da `veicolo_id`, comprese le alimentazioni associate.
 
-L'accesso è consentito al proprietario e ai collaboratori con condivisione attiva.
+L'accesso è consentito:
+
+- Al proprietario del veicolo.
+- Ai collaboratori con condivisione attiva.
+- Ai lettori con condivisione attiva.
 
 **Risposta:** `200 OK`
 
@@ -395,7 +399,7 @@ Modifica parzialmente i dati di un veicolo.
 
 I campi non specificati mantengono il valore precedente.
 
-Il backend verifica che il richiedente sia proprietario del veicolo. I collaboratori non possono modificarne i dati.
+Il backend verifica che il richiedente sia proprietario del veicolo. Collaboratori e lettori non possono modificarne i dati anagrafici.
 
 Se viene specificato `alimentazioni`, l'elenco precedente viene sostituito con quello ricevuto. Deve essere presente almeno un identificativo valido.
 
@@ -436,11 +440,14 @@ Repository: `app/repositories/condivisione_repository.py`
 
 Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
 
-Il modulo permette al proprietario di un veicolo di invitare altri utenti a collaborare alla gestione del veicolo.
+Il modulo permette al proprietario di un veicolo di invitare altri utenti a condividere l'accesso al veicolo.
 
-Il sistema prevede attualmente un solo ruolo:
+Il sistema prevede attualmente due ruoli:
 
-- `COLLABORATORE`: utente che può accedere al veicolo secondo le autorizzazioni definite dal backend.
+- `COLLABORATORE`: può consultare il veicolo e i relativi record, creare nuovi record e modificare o eliminare esclusivamente quelli da lui creati.
+- `LETTORE`: può consultare il veicolo e tutti i relativi record, senza poter creare, modificare o eliminare dati.
+
+Il proprietario può consultare e gestire tutti i dati del veicolo, indipendentemente dall'autore dei record.
 
 Il proprietario del veicolo è identificato dal campo `proprietario_id` dell'entità Veicolo e non è registrato come una condivisione.
 
@@ -453,7 +460,7 @@ Gli endpoint che restituiscono una condivisione utilizzano lo schema `Condivisio
 | `id_condivisione` | integer | Identificativo della condivisione |
 | `utente_id` | integer | Identificativo dell'utente destinatario |
 | `veicolo_id` | integer | Identificativo del veicolo |
-| `ruolo` | string | Ruolo assegnato |
+| `ruolo` | string | Ruolo assegnato: `COLLABORATORE` o `LETTORE` |
 | `stato` | string | Stato della condivisione |
 | `data_invito` | datetime | Data e ora di creazione dell'invito |
 | `data_inizio` | datetime o null | Data e ora di attivazione |
@@ -510,8 +517,9 @@ Invia un invito a un utente per condividere il veicolo.
 | Campo | Tipo | Obbligatorio | Descrizione |
 |---|---|---|---|
 | `email` | string | Sì | Indirizzo email dell'utente da invitare |
+| `ruolo` | string | No | Ruolo da assegnare: `COLLABORATORE` o `LETTORE`. Valore predefinito: `COLLABORATORE` |
 
-Esempio:
+Esempio di richiesta con ruolo predefinito:
 
 ```json
 {
@@ -519,12 +527,23 @@ Esempio:
 }
 ```
 
+Esempio di richiesta con ruolo specificato:
+
+```json
+{
+    "email": "utente@example.com",
+    "ruolo": "LETTORE"
+}
+```
+
+Il campo `ruolo` accetta esclusivamente i valori `COLLABORATORE` e `LETTORE`. Se non viene specificato, il backend assegna automaticamente `COLLABORATORE`.
+
 Il backend individua il destinatario attraverso l'indirizzo email.
 
 L'invito viene inizialmente creato con:
 
-- `ruolo = COLLABORATORE`
-- `stato = IN_ATTESA`
+- `ruolo`: quello ricevuto nella richiesta, oppure `COLLABORATORE` se non specificato.
+- `stato = IN_ATTESA`.
 - `data_invito` valorizzata.
 - `data_inizio = NULL`.
 - `data_fine = NULL`.
@@ -541,7 +560,7 @@ Restituisce l'oggetto `CondivisioneResponse` relativo all'invito creato.
 - `403 Forbidden`: utente autenticato che non è proprietario.
 - `404 Not Found`: veicolo o utente destinatario non trovato.
 - `409 Conflict`: esiste già una condivisione non scaduta per la stessa coppia utente-veicolo.
-- `422 Unprocessable Entity`: email non valida oppure tentativo di invitare sé stessi.
+- `422 Unprocessable Entity`: email o ruolo non validi oppure tentativo di invitare sé stessi.
 
 ### 6.4 GET – Elenco delle condivisioni ricevute
 
@@ -554,6 +573,8 @@ Non richiede parametri.
 **Risposta:** `200 OK`
 
 Restituisce una lista di oggetti `CondivisioneResponse`.
+
+Le registrazioni scadute vengono eliminate durante la consultazione.
 
 ### 6.5 POST – Accettazione di un invito
 
@@ -692,7 +713,7 @@ Il backend applica una gestione temporale delle condivisioni.
 | Condivisione revocata da non più di 30 giorni | Il proprietario può ripristinarla |
 | Condivisione revocata da più di 30 giorni | La registrazione viene eliminata e non può essere ripristinata |
 
-La pulizia delle registrazioni scadute viene effettuata durante le operazioni di gestione delle condivisioni.
+La pulizia delle registrazioni scadute viene effettuata durante le operazioni di gestione e consultazione delle condivisioni.
 
 La revoca o l'eliminazione di una condivisione non comporta l'eliminazione dei rifornimenti, delle spese o degli altri dati storici associati al veicolo.
 
@@ -711,7 +732,13 @@ La stessa entità gestisce rifornimenti tradizionali e ricariche elettriche.
 
 Restituisce i rifornimenti associati al veicolo, ordinati per data e ora decrescente.
 
-L'accesso è consentito al proprietario e ai collaboratori con condivisione attiva.
+L'accesso è consentito:
+
+- Al proprietario del veicolo.
+- Ai collaboratori con condivisione attiva.
+- Ai lettori con condivisione attiva.
+
+Tutti e tre possono consultare i rifornimenti indipendentemente dall'autore.
 
 **Risposta:** `200 OK`
 
@@ -730,9 +757,11 @@ Restituisce una lista di `RifornimentoResponse`.
 
 Crea un nuovo rifornimento o una nuova ricarica.
 
+L'operazione è consentita al proprietario e ai collaboratori. I lettori possono soltanto consultare i dati e non possono creare rifornimenti.
+
 Il backend:
 
-- Verifica l'accesso al veicolo.
+- Verifica il permesso di scrittura sul veicolo.
 - Verifica l'esistenza dell'alimentazione.
 - Verifica che l'alimentazione sia associata al veicolo.
 - Verifica la coerenza tra alimentazione, quantità e tipo di ricarica.
@@ -746,6 +775,7 @@ Restituisce `RifornimentoResponse`.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: utente con ruolo `LETTORE` che tenta di creare un rifornimento.
 - `404 Not Found`: veicolo o alimentazione inesistente, oppure veicolo non accessibile.
 - `400 Bad Request`: alimentazione esistente ma non associata al veicolo.
 - `422 Unprocessable Entity`: dati non validi o regole applicative non rispettate.
@@ -760,12 +790,13 @@ Modifica parzialmente un rifornimento esistente.
 
 Il backend verifica l'accesso al veicolo, l'appartenenza del rifornimento e i permessi dell'utente.
 
-È possibile trasferire un rifornimento a un altro veicolo tramite `veicolo_id`, purché l'utente abbia accesso sia al veicolo di origine sia a quello di destinazione e l'alimentazione sia associata al veicolo di destinazione.
+È possibile trasferire un rifornimento a un altro veicolo tramite `veicolo_id`, purché l'utente abbia i permessi necessari sia sul veicolo di origine sia su quello di destinazione e l'alimentazione sia associata al veicolo di destinazione.
 
 **Permessi:**
 
 - Proprietario: può modificare tutti i rifornimenti del veicolo.
 - Collaboratore: può modificare esclusivamente i propri rifornimenti.
+- Lettore: non può modificare rifornimenti.
 
 **Risposta:** `200 OK`
 
@@ -774,7 +805,7 @@ Restituisce `RifornimentoResponse` aggiornato.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: collaboratore che tenta di modificare un rifornimento non proprio.
+- `403 Forbidden`: lettore che tenta di modificare un rifornimento oppure collaboratore che tenta di modificare un rifornimento non proprio.
 - `404 Not Found`: veicolo, rifornimento o alimentazione inesistente oppure non accessibile.
 - `400 Bad Request`: alimentazione non associata al veicolo di destinazione.
 - `422 Unprocessable Entity`: dati non validi o regole applicative non rispettate.
@@ -788,14 +819,15 @@ Elimina definitivamente il rifornimento.
 **Permessi:**
 
 - Proprietario: può eliminare qualsiasi rifornimento del veicolo.
-- Collaboratore: non può eliminare rifornimenti.
+- Collaboratore: può eliminare esclusivamente i propri rifornimenti.
+- Lettore: non può eliminare rifornimenti.
 
 **Risposta:** `204 No Content`
 
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: collaboratore che tenta di eliminare un rifornimento.
+- `403 Forbidden`: lettore che tenta di eliminare un rifornimento oppure collaboratore che tenta di eliminare un rifornimento non proprio.
 - `404 Not Found`: veicolo o rifornimento inesistente oppure non accessibile.
 
 ## 8. Categorie di spesa
@@ -810,6 +842,8 @@ Le categorie possono essere:
 
 - **Predefinite:** appartengono al sistema e hanno `utente_id = NULL`.
 - **Personalizzate:** appartengono all'utente che le ha create.
+
+Le categorie personalizzate sono associate al singolo utente e non vengono condivise automaticamente con gli altri utenti che hanno accesso allo stesso veicolo.
 
 ### 8.1 GET – Elenco categorie
 
@@ -879,6 +913,10 @@ Tutti gli endpoint richiedono autenticazione tramite Bearer Token.
 
 Restituisce tutte le spese associate al veicolo.
 
+L'accesso è consentito al proprietario, ai collaboratori e ai lettori con condivisione attiva.
+
+Tutti possono consultare le spese indipendentemente dall'autore.
+
 **Risposta:** `200 OK`
 
 Restituisce una lista di `SpesaResponse`.
@@ -907,6 +945,8 @@ Esempio:
 
 Il veicolo e l'utente autore vengono determinati dal backend.
 
+L'operazione è consentita al proprietario e ai collaboratori. I lettori non possono creare spese.
+
 La categoria deve essere predefinita oppure personalizzata e appartenente all'utente autenticato.
 
 **Risposta:** `201 Created`
@@ -916,7 +956,7 @@ Restituisce `SpesaResponse`.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: categoria personalizzata appartenente a un altro utente.
+- `403 Forbidden`: lettore che tenta di creare una spesa oppure categoria personalizzata appartenente a un altro utente.
 - `404 Not Found`: veicolo non accessibile o categoria inesistente.
 - `422 Unprocessable Entity`: dati non validi.
 
@@ -932,6 +972,7 @@ Modifica parzialmente una spesa. I campi omessi mantengono il valore precedente.
 
 - Proprietario: può modificare tutte le spese del veicolo.
 - Collaboratore: può modificare esclusivamente le proprie spese.
+- Lettore: non può modificare spese.
 
 La categoria eventualmente specificata deve essere utilizzabile dall'utente.
 
@@ -942,7 +983,7 @@ Restituisce `SpesaResponse` aggiornata.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: collaboratore che tenta di modificare una spesa non propria oppure categoria non autorizzata.
+- `403 Forbidden`: lettore che tenta di modificare una spesa, collaboratore che tenta di modificare una spesa non propria oppure categoria non autorizzata.
 - `404 Not Found`: veicolo, spesa o categoria inesistente oppure non accessibile.
 - `422 Unprocessable Entity`: dati non validi.
 
@@ -956,13 +997,14 @@ Elimina definitivamente una spesa.
 
 - Proprietario: può eliminare tutte le spese del veicolo.
 - Collaboratore: può eliminare esclusivamente le proprie spese.
+- Lettore: non può eliminare spese.
 
 **Risposta:** `204 No Content`
 
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: collaboratore che tenta di eliminare una spesa non propria.
+- `403 Forbidden`: lettore che tenta di eliminare una spesa oppure collaboratore che tenta di eliminare una spesa non propria.
 - `404 Not Found`: veicolo o spesa inesistente oppure non accessibile.
 
 ## 10. Manutenzioni
@@ -1006,6 +1048,8 @@ Il campo `veicolo_id` viene determinato attraverso il parametro del percorso.
 
 Crea una nuova registrazione di manutenzione per il veicolo indicato.
 
+L'operazione è consentita al proprietario e ai collaboratori. I lettori possono soltanto consultare le manutenzioni.
+
 Esempio:
 
 ```json
@@ -1027,6 +1071,7 @@ Le due scadenze possono essere valorizzate indipendentemente, entrambe oppure ne
 Il backend:
 
 - Verifica che il veicolo esista e sia accessibile all'utente.
+- Verifica che l'utente disponga del permesso di scrittura.
 - Determina automaticamente l'autore della manutenzione.
 - Rimuove gli spazi iniziali e finali dai campi testuali.
 - Verifica che `tipo` e `descrizione` non siano vuoti.
@@ -1039,6 +1084,7 @@ Restituisce `ManutenzioneResponse`.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: lettore che tenta di creare una manutenzione.
 - `404 Not Found`: veicolo inesistente o non accessibile.
 - `422 Unprocessable Entity`: dati non validi, campi obbligatori mancanti o valori numerici negativi.
 
@@ -1050,7 +1096,7 @@ Restituisce tutte le manutenzioni associate al veicolo.
 
 Le manutenzioni sono ordinate per data dell'intervento decrescente. A parità di data viene utilizzato l'identificativo della manutenzione come criterio secondario.
 
-Il proprietario e i collaboratori con condivisione attiva possono consultare tutte le manutenzioni del veicolo, indipendentemente dall'autore.
+Il proprietario, i collaboratori e i lettori con condivisione attiva possono consultare tutte le manutenzioni del veicolo, indipendentemente dall'autore.
 
 **Risposta:** `200 OK`
 
@@ -1079,6 +1125,7 @@ I campi facoltativi possono essere impostati a `NULL` per rimuovere il valore pr
 
 - Proprietario: può modificare tutte le manutenzioni del veicolo.
 - Collaboratore: può modificare esclusivamente le manutenzioni da lui create.
+- Lettore: non può modificare manutenzioni.
 
 Il backend verifica che la manutenzione appartenga al veicolo indicato nel percorso.
 
@@ -1089,7 +1136,7 @@ Restituisce `ManutenzioneResponse` aggiornata.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: collaboratore che tenta di modificare una manutenzione non propria.
+- `403 Forbidden`: lettore che tenta di modificare una manutenzione oppure collaboratore che tenta di modificare una manutenzione non propria.
 - `404 Not Found`: veicolo o manutenzione inesistente oppure non accessibile.
 - `422 Unprocessable Entity`: richiesta vuota, campi obbligatori impostati a `NULL` o dati non validi.
 
@@ -1105,6 +1152,7 @@ Il backend verifica che la manutenzione appartenga al veicolo indicato nel perco
 
 - Proprietario: può eliminare qualsiasi manutenzione del veicolo.
 - Collaboratore: può eliminare esclusivamente le manutenzioni da lui create.
+- Lettore: non può eliminare manutenzioni.
 
 **Risposta:** `204 No Content`
 
@@ -1113,7 +1161,7 @@ La risposta non contiene un corpo.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: collaboratore che tenta di eliminare una manutenzione non propria.
+- `403 Forbidden`: lettore che tenta di eliminare una manutenzione oppure collaboratore che tenta di eliminare una manutenzione non propria.
 - `404 Not Found`: veicolo o manutenzione inesistente oppure non accessibile.
 
 ### 10.6 Relazione con i promemoria
@@ -1194,6 +1242,8 @@ Durante una modifica, i campi non specificati mantengono il valore precedente.
 
 Crea un nuovo promemoria associato al veicolo indicato.
 
+L'operazione è consentita al proprietario e ai collaboratori. I lettori possono soltanto consultare i promemoria.
+
 Esempio di richiesta:
 
 ```json
@@ -1219,6 +1269,7 @@ Esempio di richiesta:
 Il backend:
 
 - Verifica che il veicolo esista e sia accessibile all'utente.
+- Verifica che l'utente disponga del permesso di scrittura.
 - Determina automaticamente l'autore del promemoria.
 - Normalizza titolo e descrizione.
 - Verifica che sia presente almeno una scadenza.
@@ -1232,6 +1283,7 @@ Restituisce `PromemoriaResponse`.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
+- `403 Forbidden`: lettore che tenta di creare un promemoria.
 - `404 Not Found`: veicolo inesistente o non accessibile.
 - `422 Unprocessable Entity`: dati non validi, titolo mancante o non valido, assenza di scadenze oppure chilometraggio negativo.
 
@@ -1243,7 +1295,7 @@ Restituisce tutti i promemoria associati al veicolo.
 
 I risultati vengono ordinati dal repository utilizzando la data di scadenza, il chilometraggio di scadenza e l'identificativo del promemoria come criteri successivi.
 
-Il proprietario e i collaboratori con condivisione attiva possono consultare tutti i promemoria del veicolo, indipendentemente dall'autore.
+Il proprietario, i collaboratori e i lettori con condivisione attiva possono consultare tutti i promemoria del veicolo, indipendentemente dall'autore.
 
 **Risposta:** `200 OK`
 
@@ -1276,6 +1328,7 @@ Lo stato può essere modificato esclusivamente utilizzando uno dei valori ammess
 
 - Proprietario: può modificare tutti i promemoria del veicolo.
 - Collaboratore: può modificare esclusivamente i promemoria da lui creati.
+- Lettore: non può modificare promemoria.
 
 Il backend verifica che il promemoria appartenga al veicolo indicato nel percorso.
 
@@ -1286,7 +1339,7 @@ Restituisce `PromemoriaResponse` aggiornato.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: collaboratore che tenta di modificare un promemoria non proprio.
+- `403 Forbidden`: lettore che tenta di modificare un promemoria oppure collaboratore che tenta di modificare un promemoria non proprio.
 - `404 Not Found`: veicolo o promemoria inesistente oppure non accessibile.
 - `422 Unprocessable Entity`: richiesta vuota, titolo non valido, stato non ammesso, chilometraggio negativo oppure rimozione di entrambe le scadenze.
 
@@ -1302,6 +1355,7 @@ Il backend verifica che il promemoria appartenga al veicolo indicato nel percors
 
 - Proprietario: può eliminare qualsiasi promemoria del veicolo.
 - Collaboratore: può eliminare esclusivamente i promemoria da lui creati.
+- Lettore: non può eliminare promemoria.
 
 **Risposta:** `204 No Content`
 
@@ -1310,7 +1364,7 @@ La risposta non contiene un corpo.
 **Errori principali:**
 
 - `401 Unauthorized`: autenticazione non valida.
-- `403 Forbidden`: collaboratore che tenta di eliminare un promemoria non proprio.
+- `403 Forbidden`: lettore che tenta di eliminare un promemoria oppure collaboratore che tenta di eliminare un promemoria non proprio.
 - `404 Not Found`: veicolo o promemoria inesistente oppure non accessibile.
 
 ### 11.7 Relazione con le manutenzioni
@@ -1321,7 +1375,50 @@ Il promemoria rappresenta invece un'attività da ricordare e gestire autonomamen
 
 La creazione di una manutenzione non genera automaticamente un promemoria e la creazione di un promemoria non modifica le registrazioni di manutenzione.
 
-## 12. Codici di stato HTTP
+## 12. Matrice dei permessi
+
+Il sistema applica autorizzazioni differenti in base al ruolo dell'utente rispetto al veicolo.
+
+Il proprietario è l'utente identificato dal campo `proprietario_id` del veicolo. I ruoli `COLLABORATORE` e `LETTORE` sono invece assegnati attraverso la relazione `Condivisione`.
+
+| Operazione | Proprietario | Collaboratore | Lettore |
+|---|---|---|---|
+| Visualizzare il veicolo | Sì | Sì | Sì |
+| Visualizzare rifornimenti | Sì | Sì | Sì |
+| Visualizzare spese | Sì | Sì | Sì |
+| Visualizzare manutenzioni | Sì | Sì | Sì |
+| Visualizzare promemoria | Sì | Sì | Sì |
+| Creare rifornimenti | Sì | Sì | No |
+| Creare spese | Sì | Sì | No |
+| Creare manutenzioni | Sì | Sì | No |
+| Creare promemoria | Sì | Sì | No |
+| Modificare i propri record | Sì | Sì | No |
+| Eliminare i propri record | Sì | Sì | No |
+| Modificare record altrui | Sì | No | No |
+| Eliminare record altrui | Sì | No | No |
+| Modificare i dati anagrafici del veicolo | Sì | No | No |
+| Eliminare il veicolo | Sì | No | No |
+| Gestire le condivisioni | Sì | No | No |
+
+Per dati anagrafici del veicolo si intendono:
+
+- Nome personalizzato.
+- Marca.
+- Modello.
+- Targa.
+- Anno.
+- Chilometraggio.
+- Alimentazioni associate.
+
+La regola relativa ai record si applica a rifornimenti, spese, manutenzioni e promemoria.
+
+Il collaboratore può modificare ed eliminare esclusivamente i record di cui risulta autore. Il proprietario può intervenire su tutti i record del veicolo, indipendentemente dall'autore.
+
+Il lettore dispone esclusivamente dei permessi di consultazione.
+
+Le autorizzazioni vengono verificate dal backend e non devono essere considerate affidabili se applicate soltanto attraverso controlli nell'interfaccia Android.
+
+## 13. Codici di stato HTTP
 
 Gli endpoint implementati possono utilizzare i seguenti codici:
 
@@ -1340,7 +1437,7 @@ Gli endpoint implementati possono utilizzare i seguenti codici:
 
 FastAPI utilizza HTTP `422` per gli errori di validazione delle richieste. Gli errori applicativi vengono gestiti dai service attraverso le eccezioni HTTP previste.
 
-## 13. Documentazione interattiva
+## 14. Documentazione interattiva
 
 FastAPI genera automaticamente la documentazione OpenAPI.
 
@@ -1352,7 +1449,7 @@ Gli indirizzi disponibili nell'ambiente locale sono:
 
 Attraverso Swagger UI è possibile consultare gli endpoint, gli schemi, le risposte e i codici HTTP, oltre a eseguire richieste di prova.
 
-## 14. Schemi Pydantic
+## 15. Schemi Pydantic
 
 Gli schemi sono organizzati nella directory:
 
@@ -1373,7 +1470,7 @@ Gli schemi sono organizzati nella directory:
 
 Le alimentazioni dispongono di schemi, ma non hanno ancora endpoint autonomi di gestione.
 
-## 15. Stato dell'implementazione
+## 16. Stato dell'implementazione
 
 | Modulo | Schemi | Repository | Service | Router/API | Test |
 |---|---|---|---|---|---|
@@ -1389,7 +1486,7 @@ Le alimentazioni dispongono di schemi, ma non hanno ancora endpoint autonomi di 
 | Statistiche | Da implementare | Da implementare | Da implementare | Da implementare | Da implementare |
 | Sincronizzazione | Da progettare | Da progettare | Da progettare | Da progettare | Da progettare |
 
-### 15.1 Elenco degli endpoint implementati
+### 16.1 Elenco degli endpoint implementati
 
 **Health**
 
@@ -1455,7 +1552,7 @@ Le alimentazioni dispongono di schemi, ma non hanno ancora endpoint autonomi di 
 - `PATCH /api/veicoli/{veicolo_id}/promemoria/{promemoria_id}`
 - `DELETE /api/veicoli/{veicolo_id}/promemoria/{promemoria_id}`
 
-### 15.2 Attività successive
+### 16.2 Attività successive
 
 Devono ancora essere progettati e realizzati:
 
@@ -1465,7 +1562,7 @@ Devono ancora essere progettati e realizzati:
 
 La presenza di modelli o schemi Pydantic non implica che una funzionalità sia già accessibile tramite API REST.
 
-## 16. Sicurezza
+## 17. Sicurezza
 
 Le richieste protette devono utilizzare access token Bearer.
 
@@ -1480,9 +1577,11 @@ Le password vengono memorizzate mediante hash Argon2. I refresh token vengono me
 
 Le variabili contenenti credenziali e segreti devono essere conservate in file non versionati e non devono essere incluse nel repository pubblico.
 
+I controlli di autorizzazione relativi a proprietario, collaboratore e lettore devono essere eseguiti dal backend. Il client non deve poter ottenere permessi aggiuntivi modificando l'interfaccia o le richieste HTTP.
+
 In produzione l'API deve essere esposta tramite HTTPS.
 
-## 17. Aggiornamento del documento
+## 18. Aggiornamento del documento
 
 La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modificati o rimossi:
 
@@ -1499,4 +1598,4 @@ La documentazione deve essere aggiornata ogni volta che vengono aggiunti, modifi
 
 Gli elementi ancora in fase di progettazione devono essere identificati come tali e non descritti come funzionalità già disponibili.
 
-**Stato del documento:** aggiornato al 22 dicembre 2026
+**Stato del documento:** aggiornato al 24 dicembre 2026
