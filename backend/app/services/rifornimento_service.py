@@ -243,11 +243,7 @@ def modifica_rifornimento(
     dati: RifornimentoUpdate
 ) -> Rifornimento:
     # Verifica l'accesso al veicolo di origine
-    veicolo_origine = verifica_accesso_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
+    veicolo_origine = verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id)
 
     rifornimento = rifornimento_repository.get_by_id(
         db,
@@ -279,11 +275,7 @@ def modifica_rifornimento(
 
     try:
         # Verifica l'accesso al veicolo di destinazione
-        verifica_accesso_veicolo(
-            db,
-            veicolo_destinazione_id,
-            utente_id
-        )
+        verifica_permesso_scrittura_veicolo(db, veicolo_destinazione_id, utente_id)
 
         for id_veicolo in sorted({
             veicolo_id,
@@ -321,14 +313,12 @@ def modifica_rifornimento(
             )
 
         # Ricontrolla i permessi sul record aggiornato
-        if (
-                veicolo_origine.proprietario_id != utente_id
-                and rifornimento.created_by != utente_id
-        ):
-            raise HTTPException(
-                status_code=403,
-                detail="Non puoi modificare questo rifornimento"
-            )
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id,
+            rifornimento.created_by
+        )
 
         # Determina l'alimentazione dopo aver recuperato i dati aggiornati
         alimentazione_id = dati_modifica.get(
@@ -510,7 +500,7 @@ def elimina_rifornimento(
                 detail="Rifornimento non trovato"
             )
 
-        # Soltanto il proprietario può eliminare i rifornimenti
+        # Verifica i permessi di eliminazione sul rifornimento
         verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id, rifornimento.created_by)
 
         rifornimento_repository.delete(
