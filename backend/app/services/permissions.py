@@ -12,20 +12,22 @@ def verifica_permesso_scrittura_veicolo(
         record_autore_id: int | None = None
 ) -> Veicolo:
     """
-    Verifica i permessi di scrittura di un veicolo
+    Verifica i permessi di scrittura su un veicolo.
 
     Proprietario:
-        Può creare, modificare ed eliminare qualsiasi record
+        Può creare, modificare ed eliminare qualsiasi record.
 
     Collaboratore:
-        Può creare record e modificare/eliminare soltanto i propri
+        Può creare record e modificare/eliminare soltanto i propri.
 
     Lettore:
-        Può soltanto visualizzare
+        Può soltanto visualizzare.
     """
 
     veicolo = db.scalar(
-        select(Veicolo).where(Veicolo.id_veicolo == veicolo_id)
+        select(Veicolo).where(
+            Veicolo.id_veicolo == veicolo_id
+        )
     )
 
     if veicolo is None:
@@ -53,14 +55,17 @@ def verifica_permesso_scrittura_veicolo(
         )
 
     # Il lettore non può effettuare operazioni di scrittura
-    if condivisione.stato != "COLLABORATORE":
+    if condivisione.ruolo != "COLLABORATORE":
         raise HTTPException(
             status_code=403,
             detail="Non hai i permessi per modificare questo veicolo"
         )
 
     # Il collaboratore può intervenire soltanto sui propri record
-    if record_autore_id is not None and record_autore_id != utente_id:
+    if (
+        record_autore_id is not None
+        and record_autore_id != utente_id
+    ):
         raise HTTPException(
             status_code=403,
             detail="Non puoi modificare questo record"
