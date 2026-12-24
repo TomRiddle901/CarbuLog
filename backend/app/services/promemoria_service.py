@@ -5,8 +5,15 @@ from sqlalchemy.orm import Session
 from app.models.promemoria import Promemoria
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
+
 from app.repositories import promemoria_repository
-from app.schemas.promemoria import PromemoriaCreate, PromemoriaUpdate
+
+from app.schemas.promemoria import (
+    PromemoriaCreate,
+    PromemoriaUpdate
+)
+
+from app.services.permissions import verifica_permesso_scrittura_veicolo
 
 
 def verifica_accesso_veicolo(
@@ -15,7 +22,9 @@ def verifica_accesso_veicolo(
     utente_id: int
 ) -> Veicolo:
     veicolo = db.scalar(
-        select(Veicolo).where(Veicolo.id_veicolo == veicolo_id)
+        select(Veicolo).where(
+            Veicolo.id_veicolo == veicolo_id
+        )
     )
 
     if veicolo is None:
@@ -81,9 +90,16 @@ def get_promemoria_veicolo(
     veicolo_id: int,
     utente_id: int
 ) -> list[Promemoria]:
-    verifica_accesso_veicolo(db, veicolo_id, utente_id)
+    verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
 
-    return promemoria_repository.get_by_veicolo(db, veicolo_id)
+    return promemoria_repository.get_by_veicolo(
+        db,
+        veicolo_id
+    )
 
 
 def crea_promemoria(
@@ -92,7 +108,13 @@ def crea_promemoria(
     utente_id: int,
     dati: PromemoriaCreate
 ) -> Promemoria:
-    verifica_accesso_veicolo(db, veicolo_id, utente_id)
+    # Proprietario e collaboratore possono creare promemoria.
+    # Il lettore viene respinto dall'helper.
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
 
     dati_creazione = dati.model_dump()
     dati_creazione = normalizza_dati_promemoria(dati_creazione)
@@ -128,7 +150,8 @@ def modifica_promemoria(
     utente_id: int,
     dati: PromemoriaUpdate
 ) -> Promemoria:
-    veicolo = verifica_accesso_veicolo(
+    # Verifica iniziale dell'accesso al veicolo
+    verifica_accesso_veicolo(
         db,
         veicolo_id,
         utente_id
@@ -146,14 +169,14 @@ def modifica_promemoria(
             detail="Promemoria non trovato"
         )
 
-    if (
-        veicolo.proprietario_id != utente_id
-        and promemoria.utente_id != utente_id
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Non puoi modificare questo promemoria"
-        )
+    # Il proprietario può modificare qualsiasi promemoria.
+    # Il collaboratore soltanto quelli creati da lui.
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id,
+        promemoria.utente_id
+    )
 
     dati_modifica = dati.model_dump(exclude_unset=True)
     dati_modifica = normalizza_dati_promemoria(dati_modifica)
@@ -196,7 +219,8 @@ def elimina_promemoria(
     promemoria_id: int,
     utente_id: int
 ) -> None:
-    veicolo = verifica_accesso_veicolo(
+    # Verifica iniziale dell'accesso al veicolo
+    verifica_accesso_veicolo(
         db,
         veicolo_id,
         utente_id
@@ -214,17 +238,21 @@ def elimina_promemoria(
             detail="Promemoria non trovato"
         )
 
-    if (
-        veicolo.proprietario_id != utente_id
-        and promemoria.utente_id != utente_id
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Non puoi eliminare questo promemoria"
-        )
+    # Il proprietario può eliminare qualsiasi promemoria.
+    # Il collaboratore soltanto quelli creati da lui.
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id,
+        promemoria.utente_id
+    )
 
     try:
-        promemoria_repository.delete(db, promemoria)
+        promemoria_repository.delete(
+            db,
+            promemoria
+        )
+
         db.commit()
 
     except Exception:
