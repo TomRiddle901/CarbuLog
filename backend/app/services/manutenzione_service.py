@@ -5,16 +5,26 @@ from sqlalchemy.orm import Session
 from app.models.manutenzione import Manutenzione
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
+
 from app.repositories import manutenzione_repository
-from app.schemas.manutenzione import ManutenzioneCreate, ManutenzioneUpdate
+
+from app.schemas.manutenzione import (
+    ManutenzioneCreate,
+    ManutenzioneUpdate
+)
+
+from app.services.permissions import verifica_permesso_scrittura_veicolo
+
 
 def verifica_accesso_veicolo(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int
+    db: Session,
+    veicolo_id: int,
+    utente_id: int
 ) -> Veicolo:
     veicolo = db.scalar(
-        select(Veicolo).where(Veicolo.id_veicolo == veicolo_id)
+        select(Veicolo).where(
+            Veicolo.id_veicolo == veicolo_id
+        )
     )
 
     if veicolo is None:
@@ -27,7 +37,7 @@ def verifica_accesso_veicolo(
     if veicolo.proprietario_id == utente_id:
         return veicolo
 
-    # Verifica che l'utente sia un collaboratore attivo
+    # Collaboratori e lettori attivi possono visualizzare il veicolo
     condivisione = db.scalar(
         select(Condivisione).where(
             Condivisione.veicolo_id == veicolo_id,
@@ -44,6 +54,7 @@ def verifica_accesso_veicolo(
         )
 
     return veicolo
+
 
 def normalizza_dati_manutenzione(dati: dict) -> dict:
     campi_testuali = ("tipo", "descrizione")
@@ -64,22 +75,37 @@ def normalizza_dati_manutenzione(dati: dict) -> dict:
 
     return dati
 
-def get_manutenzioni_veicolo(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int
-) -> list[Manutenzione]:
-    verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
-    return manutenzione_repository.get_by_veicolo(db, veicolo_id)
+def get_manutenzioni_veicolo(
+    db: Session,
+    veicolo_id: int,
+    utente_id: int
+) -> list[Manutenzione]:
+    verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
+
+    return manutenzione_repository.get_by_veicolo(
+        db,
+        veicolo_id
+    )
+
 
 def crea_manutenzione(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int,
-        dati: ManutenzioneCreate
+    db: Session,
+    veicolo_id: int,
+    utente_id: int,
+    dati: ManutenzioneCreate
 ) -> Manutenzione:
-    verifica_accesso_veicolo(db, veicolo_id, utente_id)
+    # Proprietario e collaboratore possono creare manutenzioni.
+    # Il lettore viene respinto dall'helper.
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
 
     dati_creazione = dati.model_dump()
     normalizza_dati_manutenzione(dati_creazione)
@@ -91,7 +117,10 @@ def crea_manutenzione(
     )
 
     try:
-        manutenzione_repository.create(db, nuova_manutenzione)
+        manutenzione_repository.create(
+            db,
+            nuova_manutenzione
+        )
 
         db.commit()
         db.refresh(nuova_manutenzione)
@@ -102,16 +131,26 @@ def crea_manutenzione(
 
     return nuova_manutenzione
 
-def modifica_manutenzione(
-        db: Session,
-        veicolo_id: int,
-        manutenzione_id: int,
-        utente_id: int,
-        dati: ManutenzioneUpdate
-) -> Manutenzione:
-    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
-    manutenzione = manutenzione_repository.get_by_veicolo_and_id(db, veicolo_id, manutenzione_id)
+def modifica_manutenzione(
+    db: Session,
+    veicolo_id: int,
+    manutenzione_id: int,
+    utente_id: int,
+    dati: ManutenzioneUpdate
+) -> Manutenzione:
+    # Verifica iniziale dell'accesso al veicolo
+    verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
+
+    manutenzione = manutenzione_repository.get_by_veicolo_and_id(
+        db,
+        veicolo_id,
+        manutenzione_id
+    )
 
     if manutenzione is None:
         raise HTTPException(
@@ -119,16 +158,21 @@ def modifica_manutenzione(
             detail="Manutenzione non trovata"
         )
 
-    # Il collaboratore può modificare soltanto le proprie manutenzioni
-    if veicolo.proprietario_id != utente_id and manutenzione.utente_id != utente_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Non puoi modificare questa manutenzione"
-        )
+    # Il proprietario può modificare qualsiasi manutenzione.
+    # Il collaboratore soltanto quelle create da lui.
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id,
+        manutenzione.utente_id
+    )
 
     try:
         dati_modifica = dati.model_dump(exclude_unset=True)
-        dati_modifica = normalizza_dati_manutenzione(dati_modifica)
+
+        dati_modifica = normalizza_dati_manutenzione(
+            dati_modifica
+        )
 
         manutenzione = manutenzione_repository.update(
             db,
@@ -145,15 +189,25 @@ def modifica_manutenzione(
         db.rollback()
         raise
 
-def elimina_manutenzione(
-        db: Session,
-        veicolo_id: int,
-        manutenzione_id: int,
-        utente_id: int
-) -> None:
-    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
 
-    manutenzione = manutenzione_repository.get_by_veicolo_and_id(db, veicolo_id, manutenzione_id)
+def elimina_manutenzione(
+    db: Session,
+    veicolo_id: int,
+    manutenzione_id: int,
+    utente_id: int
+) -> None:
+    # Verifica iniziale dell'accesso al veicolo
+    verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
+
+    manutenzione = manutenzione_repository.get_by_veicolo_and_id(
+        db,
+        veicolo_id,
+        manutenzione_id
+    )
 
     if manutenzione is None:
         raise HTTPException(
@@ -161,15 +215,20 @@ def elimina_manutenzione(
             detail="Manutenzione non trovata"
         )
 
-    # Il collaboratore può eliminare soltanto le proprie manutenzioni
-    if veicolo.proprietario_id != utente_id and manutenzione.utente_id != utente_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Non puoi eliminare questa manutenzione"
-        )
+    # Il proprietario può eliminare qualsiasi manutenzione.
+    # Il collaboratore soltanto quelle create da lui.
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id,
+        manutenzione.utente_id
+    )
 
     try:
-        manutenzione_repository.delete(db, manutenzione)
+        manutenzione_repository.delete(
+            db,
+            manutenzione
+        )
 
         db.commit()
 
