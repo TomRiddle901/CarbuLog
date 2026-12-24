@@ -7,8 +7,6 @@ from sqlalchemy.orm import Session
 from app.core.security import verify_access_token
 from app.database.session import get_db
 from app.models.utente import Utente
-from app.models.condivisione import Condivisione
-from app.models.veicolo import Veicolo
 
 
 bearer_scheme = HTTPBearer(
@@ -53,48 +51,3 @@ def get_current_user(
         raise unauthorized
 
     return utente
-
-
-def get_veicolo_accessibile(
-    veicolo_id: int,
-    utente: Utente = Depends(get_current_user),
-    db: Session = Depends(get_db)
-) -> Veicolo:
-    """
-    Restituisce un veicolo se l'utente è proprietario
-    oppure collaboratore o lettore con condivisione attiva.
-    """
-
-    veicolo = db.scalar(
-        select(Veicolo).where(
-            Veicolo.id_veicolo == veicolo_id
-        )
-    )
-
-    if veicolo is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Veicolo non trovato"
-        )
-
-    # Il proprietario ha sempre accesso al proprio veicolo
-    if veicolo.proprietario_id == utente.id_utente:
-        return veicolo
-
-    # Collaboratori e lettori attivi possono accedere al veicolo
-    condivisione = db.scalar(
-        select(Condivisione).where(
-            Condivisione.veicolo_id == veicolo_id,
-            Condivisione.utente_id == utente.id_utente,
-            Condivisione.stato == "ATTIVA",
-            Condivisione.ruolo.in_(("COLLABORATORE", "LETTORE"))
-        )
-    )
-
-    if condivisione is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Non hai i permessi per accedere a questo veicolo"
-        )
-
-    return veicolo
