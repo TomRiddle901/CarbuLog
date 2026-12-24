@@ -12,6 +12,7 @@ from app.models.rifornimento import Rifornimento
 from app.schemas.rifornimento import RifornimentoCreate, RifornimentoUpdate
 from app.repositories import rifornimento_repository
 from app.repositories import veicolo_repository
+from app.services.permissions import verifica_permesso_scrittura_veicolo
 
 
 def verifica_accesso_veicolo(
@@ -152,7 +153,7 @@ def crea_rifornimento(
     dati: RifornimentoCreate
 ) -> Rifornimento:
     # Verifica l'accesso al veicolo
-    verifica_accesso_veicolo(db, veicolo_id, utente_id)
+    verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id)
 
     veicolo = veicolo_repository.get_by_id_for_update(db, veicolo_id)
 
@@ -260,14 +261,7 @@ def modifica_rifornimento(
         )
 
     # Il collaboratore può modificare soltanto i propri rifornimenti
-    if (
-        veicolo_origine.proprietario_id != utente_id
-        and rifornimento.created_by != utente_id
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Non puoi modificare questo rifornimento"
-        )
+    verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id, rifornimento.created_by)
 
     dati_modifica = dati.model_dump(exclude_unset=True)
 
@@ -517,11 +511,7 @@ def elimina_rifornimento(
             )
 
         # Soltanto il proprietario può eliminare i rifornimenti
-        if veicolo.proprietario_id != utente_id:
-            raise HTTPException(
-                status_code=403,
-                detail="Non hai i permessi per eliminare questo rifornimento"
-            )
+        verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id, rifornimento.created_by)
 
         rifornimento_repository.delete(
             db,
