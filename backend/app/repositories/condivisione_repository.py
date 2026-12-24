@@ -9,12 +9,32 @@ def get_by_id(db: Session, condivisione_id: int) -> Condivisione | None:
         select(Condivisione).where(Condivisione.id_condivisione == condivisione_id)
     )
 
+def get_by_id_for_update(
+        db: Session,
+        condivisione_id: int
+) -> Condivisione | None:
+    return db.scalar(
+        select(Condivisione).where(Condivisione.id_condivisione == condivisione_id).with_for_update()
+    )
+
 def get_by_utente_veicolo(db: Session, utente_id: int, veicolo_id: int) -> Condivisione | None:
     return db.scalar(
         select(Condivisione).where(
             Condivisione.utente_id == utente_id,
             Condivisione.veicolo_id == veicolo_id
         )
+    )
+
+def get_by_utente_veicolo_for_update(
+        db: Session,
+        utente_id: int,
+        veicolo_id: int
+) -> Condivisione | None:
+    return db.scalar(
+        select(Condivisione).where(
+            Condivisione.utente_id == utente_id,
+            Condivisione.veicolo_id == veicolo_id
+        ).with_for_update()
     )
 
 def get_by_veicolo(db: Session, veicolo_id: int) -> list[Condivisione]:
