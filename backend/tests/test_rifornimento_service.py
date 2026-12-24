@@ -1449,7 +1449,7 @@ def test_proprietario_elimina_rifornimento(db):
     )
 
 
-def test_collaboratore_non_elimina_rifornimento(db):
+def test_collaboratore_elimina_proprio_rifornimento(db):
     proprietario, veicolo, benzina = crea_dati_base(db)
     collaboratore = crea_utente(db, "collaboratore@example.com")
 
@@ -1462,14 +1462,21 @@ def test_collaboratore_non_elimina_rifornimento(db):
         benzina,
     )
 
-    verifica_errore_http(
-        lambda: rifornimento_service.elimina_rifornimento(
+    risultato = rifornimento_service.elimina_rifornimento(
+        db,
+        veicolo.id_veicolo,
+        rifornimento.id_rifornimento,
+        collaboratore.id_utente,
+    )
+
+    assert risultato is None
+
+    assert (
+        rifornimento_service.rifornimento_repository.get_by_id(
             db,
-            veicolo.id_veicolo,
             rifornimento.id_rifornimento,
-            collaboratore.id_utente,
-        ),
-        403,
+        )
+        is None
     )
 
 
