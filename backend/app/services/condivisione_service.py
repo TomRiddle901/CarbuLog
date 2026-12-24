@@ -164,7 +164,7 @@ def invita_utente(
     nuova_condivisione = Condivisione(
         utente_id=destinatario.id_utente,
         veicolo_id=veicolo_id,
-        ruolo="COLLABORATORE",
+        ruolo=dati.ruolo,
         stato="IN_ATTESA",
         data_invito=adesso,
         data_inizio=None,
