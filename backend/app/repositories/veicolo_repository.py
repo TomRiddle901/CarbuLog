@@ -27,7 +27,7 @@ def get_accessibili(db: Session, utente_id: int) -> list[Veicolo]:
             Condivisione.veicolo_id == Veicolo.id_veicolo,
             Condivisione.utente_id == utente_id,
             Condivisione.stato == "ATTIVA",
-            Condivisione.ruolo == "COLLABORATORE"
+            Condivisione.ruolo == Condivisione.ruolo.in_(("COLLABORATORE", "LETTORE"))
         )
     )
 

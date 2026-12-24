@@ -79,7 +79,7 @@ def get_veicolo_accessibile(
             Condivisione.veicolo_id == veicolo_id,
             Condivisione.utente_id == utente.id_utente,
             Condivisione.stato == "ATTIVA",
-            Condivisione.ruolo == "COLLABORATORE"
+            Condivisione.ruolo == Condivisione.ruolo.in_(("COLLABORATORE", "LETTORE"))
         )
     )
 
