@@ -1,3 +1,4 @@
+
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import HTTPException
@@ -34,7 +35,7 @@ def verifica_accesso_veicolo(
     if veicolo.proprietario_id == utente_id:
         return veicolo
 
-    # Verifica che l'utente sia un collaboratore attivo
+    # Verifica che l'utente abbia una condivisione attiva
     condivisione = db.scalar(
         select(Condivisione).where(
             Condivisione.veicolo_id == veicolo_id,
@@ -85,15 +86,26 @@ def verifica_alimentazione(
 
     return alimentazione
 
+
 def verifica_coerenza_chilometraggio(
-        db: Session,
-        veicolo_id: int,
-        data_ora,
-        rifornimento_id: int,
-        chilometraggio: int
+    db: Session,
+    veicolo_id: int,
+    data_ora,
+    rifornimento_id: int,
+    chilometraggio: int
 ) -> None:
-    precedente = rifornimento_repository.get_precedente(db, veicolo_id, data_ora, rifornimento_id)
-    successivo = rifornimento_repository.get_successivo(db, veicolo_id, data_ora, rifornimento_id)
+    precedente = rifornimento_repository.get_precedente(
+        db,
+        veicolo_id,
+        data_ora,
+        rifornimento_id
+    )
+    successivo = rifornimento_repository.get_successivo(
+        db,
+        veicolo_id,
+        data_ora,
+        rifornimento_id
+    )
 
     if precedente is not None and chilometraggio < precedente.chilometraggio:
         raise HTTPException(
@@ -123,13 +135,20 @@ def get_rifornimenti_veicolo(
 
     return rifornimento_repository.get_by_veicolo(db, veicolo_id)
 
-def verifica_limite_decimal(valore: Decimal, limite: Decimal, nome_campo: str) -> Decimal:
+
+def verifica_limite_decimal(
+    valore: Decimal,
+    limite: Decimal,
+    nome_campo: str
+) -> Decimal:
     if abs(valore) >= limite:
         raise HTTPException(
             status_code=422,
             detail=f"Il valore calcolato per {nome_campo} supera il limite consentito"
         )
+
     return valore
+
 
 def calcola_prezzo_unitario(
     importo_totale: Decimal,
@@ -141,9 +160,18 @@ def calcola_prezzo_unitario(
             detail="Impossibile calcolare il prezzo unitario con quantità zero"
         )
 
-    prezzo_unitario = (importo_totale / quantita).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    prezzo_unitario = (
+        importo_totale / quantita
+    ).quantize(
+        Decimal("0.0001"),
+        rounding=ROUND_HALF_UP
+    )
 
-    return verifica_limite_decimal(prezzo_unitario, Decimal("100000000"), "prezzo unitario")
+    return verifica_limite_decimal(
+        prezzo_unitario,
+        Decimal("100000000"),
+        "prezzo unitario"
+    )
 
 
 def crea_rifornimento(
@@ -152,10 +180,17 @@ def crea_rifornimento(
     utente_id: int,
     dati: RifornimentoCreate
 ) -> Rifornimento:
-    # Verifica l'accesso al veicolo
-    verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id)
+    # Verifica i permessi di creazione
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
 
-    veicolo = veicolo_repository.get_by_id_for_update(db, veicolo_id)
+    veicolo = veicolo_repository.get_by_id_for_update(
+        db,
+        veicolo_id
+    )
 
     if veicolo is None:
         raise HTTPException(
@@ -217,6 +252,7 @@ def crea_rifornimento(
         )
 
         rifornimento_repository.create(db, rifornimento)
+
         verifica_coerenza_chilometraggio(
             db,
             veicolo_id,
@@ -243,7 +279,11 @@ def modifica_rifornimento(
     dati: RifornimentoUpdate
 ) -> Rifornimento:
     # Verifica l'accesso al veicolo di origine
-    veicolo_origine = verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id)
+    verifica_accesso_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
 
     rifornimento = rifornimento_repository.get_by_id(
         db,
@@ -256,8 +296,13 @@ def modifica_rifornimento(
             detail="Rifornimento non trovato"
         )
 
-    # Il collaboratore può modificare soltanto i propri rifornimenti
-    verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id, rifornimento.created_by)
+    # Verifica i permessi di modifica sul rifornimento
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id,
+        rifornimento.created_by
+    )
 
     dati_modifica = dati.model_dump(exclude_unset=True)
 
@@ -274,15 +319,21 @@ def modifica_rifornimento(
     )
 
     try:
-        # Verifica l'accesso al veicolo di destinazione
-        verifica_permesso_scrittura_veicolo(db, veicolo_destinazione_id, utente_id)
+        # Verifica i permessi sul veicolo di destinazione
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_destinazione_id,
+            utente_id
+        )
 
+        # Acquisisce i lock sui veicoli in ordine di ID
         for id_veicolo in sorted({
             veicolo_id,
             veicolo_destinazione_id
         }):
-            veicolo_bloccato = (
-                veicolo_repository.get_by_id_for_update(db, id_veicolo)
+            veicolo_bloccato = veicolo_repository.get_by_id_for_update(
+                db,
+                id_veicolo
             )
 
             if veicolo_bloccato is None:
@@ -290,6 +341,13 @@ def modifica_rifornimento(
                     status_code=404,
                     detail="Veicolo non trovato"
                 )
+
+        # Ricontrolla i permessi dopo l'acquisizione dei lock
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_destinazione_id,
+            utente_id
+        )
 
         # Ricarica il rifornimento dopo aver acquisito i lock
         rifornimento = rifornimento_repository.get_by_id(
@@ -412,7 +470,11 @@ def modifica_rifornimento(
                 rounding=ROUND_HALF_UP
             )
 
-            importo_totale = verifica_limite_decimal(importo_totale, Decimal("10000000000"), "importo totale")
+            importo_totale = verifica_limite_decimal(
+                importo_totale,
+                Decimal("10000000000"),
+                "importo totale"
+            )
 
         # Aggiorna i campi derivati
         dati_modifica["veicolo_id"] = veicolo_destinazione_id
@@ -501,7 +563,12 @@ def elimina_rifornimento(
             )
 
         # Verifica i permessi di eliminazione sul rifornimento
-        verifica_permesso_scrittura_veicolo(db, veicolo_id, utente_id, rifornimento.created_by)
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id,
+            rifornimento.created_by
+        )
 
         rifornimento_repository.delete(
             db,
