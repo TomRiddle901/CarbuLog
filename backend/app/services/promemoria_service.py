@@ -32,7 +32,7 @@ def verifica_accesso_veicolo(
             Condivisione.veicolo_id == veicolo_id,
             Condivisione.utente_id == utente_id,
             Condivisione.stato == "ATTIVA",
-            Condivisione.ruolo == "COLLABORATORE"
+            Condivisione.ruolo.in_(("COLLABORATORE", "LETTORE"))
         )
     )
 

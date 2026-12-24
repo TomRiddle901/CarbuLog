@@ -38,7 +38,8 @@ def verifica_accesso_veicolo(
         select(Condivisione).where(
             Condivisione.veicolo_id == veicolo_id,
             Condivisione.utente_id == utente_id,
-            Condivisione.stato == "ATTIVA"
+            Condivisione.stato == "ATTIVA",
+            Condivisione.ruolo.in_(("COLLABORATORE", "LETTORE"))
         )
     )
 

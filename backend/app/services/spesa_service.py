@@ -28,7 +28,8 @@ def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Ve
     condivisione = db.scalar(select(Condivisione).where(
         Condivisione.veicolo_id == veicolo_id,
         Condivisione.utente_id == utente_id,
-        Condivisione.stato == "ATTIVA"
+        Condivisione.stato == "ATTIVA",
+        Condivisione.ruolo.in_(("COLLABORATORE", "LETTORE"))
     ))
 
     if condivisione is None:

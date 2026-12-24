@@ -25,7 +25,7 @@ def verifica_accesso_veicolo(db: Session, veicolo_id: int, utente_id: int) -> Ve
             Condivisione.veicolo_id == veicolo_id,
             Condivisione.utente_id == utente_id,
             Condivisione.stato == "ATTIVA",
-            Condivisione.ruolo == "COLLABORATORE"
+            Condivisione.ruolo.in_(("COLLABORATORE", "LETTORE"))
         )
     )
 
