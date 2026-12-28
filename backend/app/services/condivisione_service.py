@@ -379,36 +379,84 @@ def revoca_condivisione(
             db.rollback()
         raise
 
-def ripristina_condivisione(db: Session, condivisione_id: int, utente_id: int) -> Condivisione:
+def ripristina_condivisione(
+        db: Session,
+        condivisione_id: int,
+        utente_id: int
+) -> Condivisione:
     """Riattiva immediatamente una condivisione revocata"""
 
-    condivisione = condivisione_repository.get_by_id(db, condivisione_id)
+    # 1. Recupera la condivisione per conoscere il veicolo
+    condivisione = condivisione_repository.get_by_id(
+        db,
+        condivisione_id
+    )
 
     if condivisione is None:
+        db.rollback()
         raise HTTPException(
             status_code=404,
             detail="Condivisione non trovata"
         )
 
-    _verifica_proprietario(db, condivisione.veicolo_id, utente_id)
-
-    if condivisione.stato != "REVOCATA":
-        raise HTTPException(
-            status_code=409,
-            detail="È possibile ripristinare solamente una condivisione revocata"
-        )
-
-    adesso = _utc_now()
-
-    if _elimina_se_scaduta(db, condivisione, adesso):
-        db.commit()
-
-        raise HTTPException(
-            status_code=404,
-            detail="Il periodo disponibile per il ripristino è scaduto"
-        )
+    veicolo_id = condivisione.veicolo_id
 
     try:
+        # 2. Blocca il veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # 3. Verifica che l'utente sia il proprietario
+        if veicolo.proprietario_id != utente_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo il proprietario può gestire le condivisioni"
+            )
+
+        # 4. Recupera nuovamente la condivisione con lock
+        condivisione = condivisione_repository.get_by_id_for_update(
+            db,
+            condivisione_id
+        )
+
+        if condivisione is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Condivisione non trovata"
+            )
+
+        if condivisione.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=409,
+                detail="La condivisione è stata modificata"
+            )
+
+        # 5. Controlla lo stato
+        if condivisione.stato != "REVOCATA":
+            raise HTTPException(
+                status_code=409,
+                detail="È possibile ripristinare solamente una condivisione revocata"
+            )
+
+        adesso = _utc_now()
+
+        # 6. Controlla se il periodo per il ripristino è scaduto
+        if _elimina_se_scaduta(db, condivisione, adesso):
+            db.commit()
+            raise HTTPException(
+                status_code=404,
+                detail="Il periodo disponibile per il ripristino è scaduto"
+            )
+
+        # 7. Riattiva la condivisione
         condivisione_repository.update(
             db,
             condivisione,
@@ -422,8 +470,9 @@ def ripristina_condivisione(db: Session, condivisione_id: int, utente_id: int) -
         db.commit()
         db.refresh(condivisione)
 
-    except Exception:
-        db.rollback()
-        raise
+        return condivisione
 
-    return condivisione
+    except Exception:
+        if db.in_transaction():
+            db.rollback()
+        raise
