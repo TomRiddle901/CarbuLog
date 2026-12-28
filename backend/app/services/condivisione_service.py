@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.condivisione import Condivisione
 from app.models.veicolo import Veicolo
 from app.repositories import condivisione_repository
+from app.repositories import veicolo_repository
 from app.schemas.condivisione import CondivisioneCreate
 
 GIORNI_SCADENZA_INVITO = 30
@@ -182,7 +183,11 @@ def invita_utente(
 
     return nuova_condivisione
 
-def accetta_invito(db: Session, condivisione_id: int, utente_id: int) -> Condivisione:
+def accetta_invito(
+        db: Session,
+        condivisione_id: int,
+        utente_id: int
+) -> Condivisione:
     """Permette al destinatario di accettare un invito"""
 
     condivisione = condivisione_repository.get_by_id(db, condivisione_id)
@@ -193,23 +198,45 @@ def accetta_invito(db: Session, condivisione_id: int, utente_id: int) -> Condivi
             detail="Invito non trovato"
         )
 
-    adesso = _utc_now()
-
-    if _elimina_se_scaduta(db, condivisione, adesso):
-        db.commit()
-
-        raise HTTPException(
-            status_code=404,
-            detail="L'invito è scaduto"
-        )
-
-    if condivisione.stato != "IN_ATTESA":
-        raise HTTPException(
-            status_code=409,
-            detail="L'invito non è più in attesa"
-        )
-
     try:
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            condivisione.veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        condivisione = condivisione_repository.get_by_id_for_update(
+            db,
+            condivisione_id
+        )
+
+        if condivisione is None or condivisione.utente_id != utente_id:
+            raise HTTPException(
+                status_code=404,
+                detail="Invito non trovato"
+            )
+
+        adesso = _utc_now()
+
+        if _elimina_se_scaduta(db, condivisione, adesso):
+            db.commit()
+
+            raise HTTPException(
+                status_code=404,
+                detail="L'invito è scaduto"
+            )
+
+        if condivisione.stato != "IN_ATTESA":
+            raise HTTPException(
+                status_code=409,
+                detail="L'invito non è più in attesa"
+            )
+
         condivisione_repository.update(
             db,
             condivisione,
@@ -223,11 +250,12 @@ def accetta_invito(db: Session, condivisione_id: int, utente_id: int) -> Condivi
         db.commit()
         db.refresh(condivisione)
 
-    except Exception:
-        db.rollback()
-        raise
+        return condivisione
 
-    return condivisione
+    except Exception:
+        if db.in_transaction():
+            db.rollback()
+        raise
 
 def annulla_invito(db: Session, condivisione_id: int, utente_id: int) -> None:
     """Permette al proprietario di annullare un invito in attesa"""
