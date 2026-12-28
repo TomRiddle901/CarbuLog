@@ -175,18 +175,13 @@ def calcola_prezzo_unitario(
 
 
 def crea_rifornimento(
-    db: Session,
-    veicolo_id: int,
-    utente_id: int,
-    dati: RifornimentoCreate
+        db: Session,
+        veicolo_id: int,
+        utente_id: int,
+        dati: RifornimentoCreate
 ) -> Rifornimento:
-    # Verifica i permessi di creazione
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
 
+    # Acquisisce il lock sul veicolo
     veicolo = veicolo_repository.get_by_id_for_update(
         db,
         veicolo_id
@@ -197,6 +192,13 @@ def crea_rifornimento(
             status_code=404,
             detail="Veicolo non trovato"
         )
+
+    # Verifica i permessi dopo aver acquisito il lock
+    verifica_permesso_scrittura_veicolo(
+        db,
+        veicolo_id,
+        utente_id
+    )
 
     # Verifica l'esistenza e l'associazione dell'alimentazione
     alimentazione = verifica_alimentazione(
