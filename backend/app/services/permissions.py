@@ -4,6 +4,8 @@ from fastapi import HTTPException
 
 from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
+from app.repositories import condivisione_repository
+
 
 def verifica_permesso_scrittura_veicolo(
         db: Session,
@@ -40,15 +42,22 @@ def verifica_permesso_scrittura_veicolo(
     if veicolo.proprietario_id == utente_id:
         return veicolo
 
-    condivisione = db.scalar(
-        select(Condivisione).where(
-            Condivisione.veicolo_id == veicolo_id,
-            Condivisione.utente_id == utente_id,
-            Condivisione.stato == "ATTIVA"
+    # Lettura corrente con FOR UPDATE:
+    # impedisce di utilizzare una condivisione modificata
+    # da un'altra transazione senza averne verificato
+    # lo stato aggiornato.
+    condivisione = (
+        condivisione_repository.get_by_utente_veicolo_for_update(
+            db,
+            utente_id,
+            veicolo_id
         )
     )
 
-    if condivisione is None:
+    if (
+        condivisione is None
+        or condivisione.stato != "ATTIVA"
+    ):
         raise HTTPException(
             status_code=404,
             detail="Veicolo non trovato"
