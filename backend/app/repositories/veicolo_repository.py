@@ -16,9 +16,11 @@ def get_by_id(db: Session, veicolo_id: int) -> Veicolo | None:
 
 def get_by_id_for_update(db: Session, veicolo_id: int) -> Veicolo | None:
     statement = (
-        select(Veicolo).where(Veicolo.id_veicolo == veicolo_id).with_for_update()
+        select(Veicolo)
+        .where(Veicolo.id_veicolo == veicolo_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-
     return db.scalar(statement)
 
 def get_accessibili(db: Session, utente_id: int) -> list[Veicolo]:
