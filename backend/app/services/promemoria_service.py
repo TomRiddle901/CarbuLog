@@ -251,41 +251,58 @@ def elimina_promemoria(
     promemoria_id: int,
     utente_id: int
 ) -> None:
-    # Verifica iniziale dell'accesso al veicolo
-    verifica_accesso_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
-    promemoria = promemoria_repository.get_by_veicolo_and_id(
-        db,
-        veicolo_id,
-        promemoria_id
-    )
-
-    if promemoria is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Promemoria non trovato"
+    try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
         )
 
-    # Il proprietario può eliminare qualsiasi promemoria.
-    # Il collaboratore soltanto quelli creati da lui.
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id,
-        promemoria.utente_id
-    )
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
 
-    try:
+        promemoria = promemoria_repository.get_by_veicolo_and_id(
+            db,
+            veicolo_id,
+            promemoria_id
+        )
+
+        if promemoria is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Promemoria non trovato"
+            )
+
+        # Ricarica i dati aggiornati dal database
+        db.refresh(promemoria)
+
+        if promemoria.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=404,
+                detail="Promemoria non trovato"
+            )
+
+        # Il proprietario può eliminare qualsiasi promemoria.
+        # Il collaboratore soltanto quelli creati da lui.
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id,
+            promemoria.utente_id
+        )
+
         promemoria_repository.delete(
             db,
             promemoria
         )
 
         db.commit()
+
+    except HTTPException:
+        raise
 
     except Exception:
         db.rollback()
