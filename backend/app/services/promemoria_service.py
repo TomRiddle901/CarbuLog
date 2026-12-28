@@ -7,6 +7,7 @@ from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 
 from app.repositories import promemoria_repository
+from app.repositories import veicolo_repository
 
 from app.schemas.promemoria import (
     PromemoriaCreate,
@@ -108,26 +109,37 @@ def crea_promemoria(
     utente_id: int,
     dati: PromemoriaCreate
 ) -> Promemoria:
-    # Proprietario e collaboratore possono creare promemoria.
-    # Il lettore viene respinto dall'helper.
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
-    dati_creazione = dati.model_dump()
-    dati_creazione = normalizza_dati_promemoria(dati_creazione)
-
-    verifica_scadenze(
-        dati_creazione["data_scadenza"],
-        dati_creazione["chilometraggio_scadenza"]
-    )
-
-    dati_creazione["veicolo_id"] = veicolo_id
-    dati_creazione["utente_id"] = utente_id
-
     try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # Verifica i permessi dopo aver acquisito il lock
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id
+        )
+
+        dati_creazione = dati.model_dump()
+        dati_creazione = normalizza_dati_promemoria(dati_creazione)
+
+        verifica_scadenze(
+            dati_creazione["data_scadenza"],
+            dati_creazione["chilometraggio_scadenza"]
+        )
+
+        dati_creazione["veicolo_id"] = veicolo_id
+        dati_creazione["utente_id"] = utente_id
+
         nuovo_promemoria = promemoria_repository.create(
             db,
             dati_creazione
@@ -136,11 +148,14 @@ def crea_promemoria(
         db.commit()
         db.refresh(nuovo_promemoria)
 
-        return nuovo_promemoria
+    except HTTPException:
+        raise
 
     except Exception:
         db.rollback()
         raise
+
+    return nuovo_promemoria
 
 
 def modifica_promemoria(
