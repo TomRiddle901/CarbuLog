@@ -190,18 +190,24 @@ def accetta_invito(
 ) -> Condivisione:
     """Permette al destinatario di accettare un invito"""
 
-    condivisione = condivisione_repository.get_by_id(db, condivisione_id)
+    condivisione = condivisione_repository.get_by_id(
+        db,
+        condivisione_id
+    )
 
     if condivisione is None or condivisione.utente_id != utente_id:
+        db.rollback()
         raise HTTPException(
             status_code=404,
             detail="Invito non trovato"
         )
 
+    veicolo_id = condivisione.veicolo_id
+
     try:
         veicolo = veicolo_repository.get_by_id_for_update(
             db,
-            condivisione.veicolo_id
+            veicolo_id
         )
 
         if veicolo is None:
@@ -221,11 +227,16 @@ def accetta_invito(
                 detail="Invito non trovato"
             )
 
+        if condivisione.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=409,
+                detail="La condivisione è stata modificata"
+            )
+
         adesso = _utc_now()
 
         if _elimina_se_scaduta(db, condivisione, adesso):
             db.commit()
-
             raise HTTPException(
                 status_code=404,
                 detail="L'invito è scaduto"
