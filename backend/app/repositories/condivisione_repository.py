@@ -34,10 +34,13 @@ def get_by_utente_veicolo_for_update(
         veicolo_id: int
 ) -> Condivisione | None:
     return db.scalar(
-        select(Condivisione).where(
+        select(Condivisione)
+        .where(
             Condivisione.utente_id == utente_id,
             Condivisione.veicolo_id == veicolo_id
-        ).with_for_update()
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
 def get_by_veicolo(db: Session, veicolo_id: int) -> list[Condivisione]:
