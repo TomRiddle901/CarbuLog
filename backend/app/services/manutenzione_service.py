@@ -154,42 +154,56 @@ def modifica_manutenzione(
     utente_id: int,
     dati: ManutenzioneUpdate
 ) -> Manutenzione:
-    # Verifica iniziale dell'accesso al veicolo
-    verifica_accesso_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
-    manutenzione = manutenzione_repository.get_by_veicolo_and_id(
-        db,
-        veicolo_id,
-        manutenzione_id
-    )
-
-    if manutenzione is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Manutenzione non trovata"
+    try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
         )
 
-    # Il proprietario può modificare qualsiasi manutenzione.
-    # Il collaboratore soltanto quelle create da lui.
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id,
-        manutenzione.utente_id
-    )
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
 
-    try:
+        # Recupera la manutenzione
+        manutenzione = manutenzione_repository.get_by_veicolo_and_id(
+            db,
+            veicolo_id,
+            manutenzione_id
+        )
+
+        if manutenzione is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Manutenzione non trovata"
+            )
+
+        # Ricarica i dati aggiornati
+        db.refresh(manutenzione)
+
+        if manutenzione.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=409,
+                detail="La manutenzione è stata modificata da un'altra operazione"
+            )
+
+        # Verifica i permessi sulla manutenzione aggiornata
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id,
+            manutenzione.utente_id
+        )
+
         dati_modifica = dati.model_dump(exclude_unset=True)
 
         dati_modifica = normalizza_dati_manutenzione(
             dati_modifica
         )
 
-        manutenzione = manutenzione_repository.update(
+        manutenzione_repository.update(
             db,
             manutenzione,
             dati_modifica
@@ -198,11 +212,14 @@ def modifica_manutenzione(
         db.commit()
         db.refresh(manutenzione)
 
-        return manutenzione
+    except HTTPException:
+        raise
 
     except Exception:
         db.rollback()
         raise
+
+    return manutenzione
 
 
 def elimina_manutenzione(
