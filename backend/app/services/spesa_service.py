@@ -154,41 +154,55 @@ def modifica_spesa(
     utente_id: int,
     dati: SpesaUpdate
 ) -> Spesa:
-    # Verifica iniziale dell'accesso al veicolo
-    verifica_accesso_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
-    spesa = spesa_repository.get_by_id(db, spesa_id)
-
-    if spesa is None or spesa.veicolo_id != veicolo_id:
-        raise HTTPException(
-            status_code=404,
-            detail="Spesa non trovata"
-        )
-
-    # Il proprietario può modificare qualsiasi spesa.
-    # Il collaboratore soltanto quelle create da lui.
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id,
-        spesa.utente_id
-    )
-
-    dati_modifica = dati.model_dump(exclude_unset=True)
-
-    # La categoria viene verificata soltanto se modificata
-    if "categoria_id" in dati_modifica:
-        verifica_categoria(
-            db,
-            dati_modifica["categoria_id"],
-            utente_id
-        )
-
     try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # Recupera la spesa
+        spesa = spesa_repository.get_by_id(db, spesa_id)
+
+        if spesa is None or spesa.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=404,
+                detail="Spesa non trovata"
+            )
+
+        # Ricarica i dati aggiornati della spesa
+        db.refresh(spesa)
+
+        if spesa.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=409,
+                detail="La spesa è stata modificata da un'altra operazione"
+            )
+
+        # Verifica i permessi sulla spesa aggiornata
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id,
+            spesa.utente_id
+        )
+
+        dati_modifica = dati.model_dump(exclude_unset=True)
+
+        # Verifica la categoria soltanto se modificata
+        if "categoria_id" in dati_modifica:
+            verifica_categoria(
+                db,
+                dati_modifica["categoria_id"],
+                utente_id
+            )
+
         spesa_repository.update(
             db,
             spesa,
@@ -203,7 +217,6 @@ def modifica_spesa(
         raise
 
     return spesa
-
 
 def elimina_spesa(
     db: Session,
