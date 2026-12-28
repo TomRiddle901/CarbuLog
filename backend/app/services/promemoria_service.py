@@ -165,53 +165,67 @@ def modifica_promemoria(
     utente_id: int,
     dati: PromemoriaUpdate
 ) -> Promemoria:
-    # Verifica iniziale dell'accesso al veicolo
-    verifica_accesso_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
-    promemoria = promemoria_repository.get_by_veicolo_and_id(
-        db,
-        veicolo_id,
-        promemoria_id
-    )
-
-    if promemoria is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Promemoria non trovato"
+    try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
         )
 
-    # Il proprietario può modificare qualsiasi promemoria.
-    # Il collaboratore soltanto quelli creati da lui.
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id,
-        promemoria.utente_id
-    )
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
 
-    dati_modifica = dati.model_dump(exclude_unset=True)
-    dati_modifica = normalizza_dati_promemoria(dati_modifica)
+        promemoria = promemoria_repository.get_by_veicolo_and_id(
+            db,
+            veicolo_id,
+            promemoria_id
+        )
 
-    data_scadenza = dati_modifica.get(
-        "data_scadenza",
-        promemoria.data_scadenza
-    )
+        if promemoria is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Promemoria non trovato"
+            )
 
-    chilometraggio_scadenza = dati_modifica.get(
-        "chilometraggio_scadenza",
-        promemoria.chilometraggio_scadenza
-    )
+        # Ricarica i dati aggiornati dal database
+        db.refresh(promemoria)
 
-    verifica_scadenze(
-        data_scadenza,
-        chilometraggio_scadenza
-    )
+        # Verifica nuovamente l'appartenenza al veicolo
+        if promemoria.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=404,
+                detail="Promemoria non trovato"
+            )
 
-    try:
+        # Verifica i permessi usando l'autore aggiornato
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id,
+            promemoria.utente_id
+        )
+
+        dati_modifica = dati.model_dump(exclude_unset=True)
+        dati_modifica = normalizza_dati_promemoria(dati_modifica)
+
+        data_scadenza = dati_modifica.get(
+            "data_scadenza",
+            promemoria.data_scadenza
+        )
+
+        chilometraggio_scadenza = dati_modifica.get(
+            "chilometraggio_scadenza",
+            promemoria.chilometraggio_scadenza
+        )
+
+        verifica_scadenze(
+            data_scadenza,
+            chilometraggio_scadenza
+        )
+
         promemoria_repository.update(
             db,
             promemoria,
@@ -221,11 +235,14 @@ def modifica_promemoria(
         db.commit()
         db.refresh(promemoria)
 
-        return promemoria
+    except HTTPException:
+        raise
 
     except Exception:
         db.rollback()
         raise
+
+    return promemoria
 
 
 def elimina_promemoria(
