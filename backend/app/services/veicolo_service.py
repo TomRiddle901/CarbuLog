@@ -134,7 +134,18 @@ def crea_veicolo(db: Session, utente_id: int, dati: VeicoloCreate) -> VeicoloRes
     return costruisci_veicolo_response(db, nuovo_veicolo)
 
 def modifica_veicolo(db: Session, veicolo_id: int, utente_id: int, dati: VeicoloUpdate) -> VeicoloResponse:
-    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
+    veicolo = veicolo_repository.get_by_id_for_update(
+        db,
+        veicolo_id
+    )
+
+    if veicolo is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Veicolo non trovato"
+        )
+
+    verifica_proprietario(veicolo, utente_id)
 
     verifica_proprietario(veicolo, utente_id)
 
@@ -164,7 +175,18 @@ def modifica_veicolo(db: Session, veicolo_id: int, utente_id: int, dati: Veicolo
     return costruisci_veicolo_response(db, veicolo)
 
 def elimina_veicolo(db: Session, veicolo_id: int, utente_id: int) -> None:
-    veicolo = verifica_accesso_veicolo(db, veicolo_id, utente_id)
+    veicolo = veicolo_repository.get_by_id_for_update(
+        db,
+        veicolo_id
+    )
+
+    if veicolo is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Veicolo non trovato"
+        )
+
+    verifica_proprietario(veicolo, utente_id)
 
     verifica_proprietario(veicolo, utente_id)
 
