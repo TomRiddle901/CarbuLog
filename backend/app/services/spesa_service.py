@@ -8,6 +8,7 @@ from app.models.condivisione import Condivisione
 from app.models.categoria_spesa import CategoriaSpesa
 
 from app.repositories import spesa_repository
+from app.repositories import veicolo_repository
 
 from app.schemas.spesa import SpesaCreate, SpesaUpdate
 
@@ -99,30 +100,41 @@ def crea_spesa(
     utente_id: int,
     dati: SpesaCreate
 ) -> Spesa:
-    # Proprietario e collaboratore possono creare spese.
-    # Il lettore viene respinto dall'helper.
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
-    verifica_categoria(
-        db,
-        dati.categoria_id,
-        utente_id
-    )
-
-    nuova_spesa = Spesa(
-        veicolo_id=veicolo_id,
-        utente_id=utente_id,
-        categoria_id=dati.categoria_id,
-        importo=dati.importo,
-        data_spesa=dati.data_spesa,
-        descrizione=dati.descrizione
-    )
-
     try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # Verifica i permessi dopo aver acquisito il lock
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id
+        )
+
+        verifica_categoria(
+            db,
+            dati.categoria_id,
+            utente_id
+        )
+
+        nuova_spesa = Spesa(
+            veicolo_id=veicolo_id,
+            utente_id=utente_id,
+            categoria_id=dati.categoria_id,
+            importo=dati.importo,
+            data_spesa=dati.data_spesa,
+            descrizione=dati.descrizione
+        )
+
         spesa_repository.create(db, nuova_spesa)
 
         db.commit()
