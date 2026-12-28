@@ -7,6 +7,7 @@ from app.models.veicolo import Veicolo
 from app.models.condivisione import Condivisione
 
 from app.repositories import manutenzione_repository
+from app.repositories import veicolo_repository
 
 from app.schemas.manutenzione import (
     ManutenzioneCreate,
@@ -99,24 +100,35 @@ def crea_manutenzione(
     utente_id: int,
     dati: ManutenzioneCreate
 ) -> Manutenzione:
-    # Proprietario e collaboratore possono creare manutenzioni.
-    # Il lettore viene respinto dall'helper.
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
-    dati_creazione = dati.model_dump()
-    normalizza_dati_manutenzione(dati_creazione)
-
-    nuova_manutenzione = Manutenzione(
-        veicolo_id=veicolo_id,
-        utente_id=utente_id,
-        **dati_creazione
-    )
-
     try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # Verifica i permessi dopo aver acquisito il lock
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id
+        )
+
+        dati_creazione = dati.model_dump()
+        normalizza_dati_manutenzione(dati_creazione)
+
+        nuova_manutenzione = Manutenzione(
+            veicolo_id=veicolo_id,
+            utente_id=utente_id,
+            **dati_creazione
+        )
+
         manutenzione_repository.create(
             db,
             nuova_manutenzione
@@ -124,6 +136,9 @@ def crea_manutenzione(
 
         db.commit()
         db.refresh(nuova_manutenzione)
+
+    except HTTPException:
+        raise
 
     except Exception:
         db.rollback()
