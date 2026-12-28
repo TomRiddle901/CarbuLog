@@ -212,6 +212,9 @@ def modifica_spesa(
         db.commit()
         db.refresh(spesa)
 
+    except HTTPException:
+        raise
+
     except Exception:
         db.rollback()
         raise
