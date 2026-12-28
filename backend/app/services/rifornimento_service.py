@@ -298,14 +298,6 @@ def modifica_rifornimento(
             detail="Rifornimento non trovato"
         )
 
-    # Verifica i permessi di modifica sul rifornimento
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id,
-        rifornimento.created_by
-    )
-
     dati_modifica = dati.model_dump(exclude_unset=True)
 
     # Determina il veicolo di destinazione
@@ -321,13 +313,6 @@ def modifica_rifornimento(
     )
 
     try:
-        # Verifica i permessi sul veicolo di destinazione
-        verifica_permesso_scrittura_veicolo(
-            db,
-            veicolo_destinazione_id,
-            utente_id
-        )
-
         # Acquisisce i lock sui veicoli in ordine di ID
         for id_veicolo in sorted({
             veicolo_id,
@@ -373,11 +358,19 @@ def modifica_rifornimento(
             )
 
         # Ricontrolla i permessi sul record aggiornato
+        # Verifica i permessi sul veicolo di origine
         verifica_permesso_scrittura_veicolo(
             db,
             veicolo_id,
             utente_id,
             rifornimento.created_by
+        )
+
+        # Verifica i permessi sul veicolo di destinazione
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_destinazione_id,
+            utente_id
         )
 
         # Determina l'alimentazione dopo aver recuperato i dati aggiornati
