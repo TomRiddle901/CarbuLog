@@ -227,34 +227,51 @@ def elimina_spesa(
     utente_id: int,
     spesa_id: int
 ) -> None:
-    # Verifica iniziale dell'accesso al veicolo
-    verifica_accesso_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
-    spesa = spesa_repository.get_by_id(db, spesa_id)
-
-    if spesa is None or spesa.veicolo_id != veicolo_id:
-        raise HTTPException(
-            status_code=404,
-            detail="Spesa non trovata"
+    try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
         )
 
-    # Il proprietario può eliminare qualsiasi spesa.
-    # Il collaboratore soltanto quelle create da lui.
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo_id,
-        utente_id,
-        spesa.utente_id
-    )
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
 
-    try:
+        # Recupera la spesa
+        spesa = spesa_repository.get_by_id(db, spesa_id)
+
+        if spesa is None or spesa.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=404,
+                detail="Spesa non trovata"
+            )
+
+        # Ricarica i dati aggiornati
+        db.refresh(spesa)
+
+        if spesa.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=409,
+                detail="La spesa è stata modificata da un'altra operazione"
+            )
+
+        # Verifica i permessi sulla spesa aggiornata
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo_id,
+            utente_id,
+            spesa.utente_id
+        )
+
         spesa_repository.delete(db, spesa)
 
         db.commit()
+
+    except HTTPException:
+        raise
 
     except Exception:
         db.rollback()
