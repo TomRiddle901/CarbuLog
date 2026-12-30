@@ -8,6 +8,19 @@ def get_by_id(db: Session, rifornimento_id: int) -> Rifornimento | None:
 
     return db.scalar(statement)
 
+def get_by_id_for_update(
+        db: Session,
+        rifornimento_id: int
+) -> Rifornimento | None:
+    statement = (
+        select(Rifornimento)
+        .where(Rifornimento.id_rifornimento == rifornimento_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+    return db.scalar(statement)
+
 def get_by_veicolo(db: Session, veicolo_id: int) -> list[Rifornimento]:
     statement = (
         select(Rifornimento).where(Rifornimento.veicolo_id == veicolo_id).order_by(

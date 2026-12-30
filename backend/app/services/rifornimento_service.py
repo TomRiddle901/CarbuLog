@@ -348,7 +348,7 @@ def modifica_rifornimento(
         )
 
         # Ricarica il rifornimento dopo aver acquisito i lock
-        rifornimento = rifornimento_repository.get_by_id(
+        rifornimento = rifornimento_repository.get_by_id_for_update(
             db,
             rifornimento_id
         )
@@ -358,9 +358,6 @@ def modifica_rifornimento(
                 status_code=409,
                 detail="Il rifornimento è stato modificato da un'altra operazione"
             )
-
-        # Forza il recupero dei valori aggiornati dal database
-        db.refresh(rifornimento)
 
         if rifornimento.veicolo_id != veicolo_id:
             raise HTTPException(
