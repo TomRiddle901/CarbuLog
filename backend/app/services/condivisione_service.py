@@ -113,75 +113,98 @@ def invita_utente(
         utente_id: int,
         dati: CondivisioneCreate
 ) -> Condivisione:
-    """Invia un invito a un utente per cindividere un veicolo"""
+    """Invia un invito a un utente per condividere un veicolo"""
 
-    _verifica_proprietario(db, veicolo_id, utente_id)
-
-    email = str(dati.email).strip().lower()
-
-    destinatario = condivisione_repository.get_utente_by_email(db, email)
-
-    if destinatario is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Utente destinatario non trovato"
+    try:
+        # 1. Acquisisce il lock del veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
         )
 
-    if destinatario.id_utente == utente_id:
-        raise HTTPException(
-            status_code=422,
-            detail="Non puoi condividere un veicolo con te stesso"
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # 2. Verifica la proprietà
+        if veicolo.proprietario_id != utente_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo il proprietario può gestire le condivisioni"
+            )
+
+        # 3. Recupera il destinatario
+        email = str(dati.email).strip().lower()
+
+        destinatario = condivisione_repository.get_utente_by_email(
+            db,
+            email
         )
 
-    adesso = _utc_now()
+        if destinatario is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Utente destinatario non trovato"
+            )
 
-    esistente = (
-        condivisione_repository.get_by_utente_veicolo(
+        if destinatario.id_utente == utente_id:
+            raise HTTPException(
+                status_code=422,
+                detail="Non puoi condividere un veicolo con te stesso"
+            )
+
+        adesso = _utc_now()
+
+        # 4. Controlla se esiste già una condivisione
+        esistente = condivisione_repository.get_by_utente_veicolo_for_update(
             db,
             destinatario.id_utente,
             veicolo_id
         )
-    )
 
-    if esistente is not None:
-        if _elimina_se_scaduta(db, esistente, adesso):
-            pass
-        elif esistente.stato == "IN_ATTESA":
-            raise HTTPException(
-                status_code=409,
-                detail="Esiste già un invito in attesa per questo utente"
-            )
-        elif esistente.stato == "ATTIVA":
-            raise HTTPException(
-                status_code=409,
-                detail="Il veicolo è già condiviso con questo utente"
-            )
-        elif esistente.stato == "REVOCATA":
-            raise HTTPException(
-                status_code=409,
-                detail="La condivisione è revocat: utilizza il ripristino"
-            )
+        if esistente is not None:
+            if _elimina_se_scaduta(db, esistente, adesso):
+                pass
+            elif esistente.stato == "IN_ATTESA":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Esiste già un invito in attesa per questo utente"
+                )
+            elif esistente.stato == "ATTIVA":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Il veicolo è già condiviso con questo utente"
+                )
+            elif esistente.stato == "REVOCATA":
+                raise HTTPException(
+                    status_code=409,
+                    detail="La condivisione è revocata: utilizza il ripristino"
+                )
 
-    nuova_condivisione = Condivisione(
-        utente_id=destinatario.id_utente,
-        veicolo_id=veicolo_id,
-        ruolo=dati.ruolo,
-        stato="IN_ATTESA",
-        data_invito=adesso,
-        data_inizio=None,
-        data_fine=None
-    )
+        # 5. Crea il nuovo invito
+        nuova_condivisione = Condivisione(
+            utente_id=destinatario.id_utente,
+            veicolo_id=veicolo_id,
+            ruolo=dati.ruolo,
+            stato="IN_ATTESA",
+            data_invito=adesso,
+            data_inizio=None,
+            data_fine=None
+        )
 
-    try:
         condivisione_repository.create(db, nuova_condivisione)
+
         db.commit()
         db.refresh(nuova_condivisione)
 
-    except Exception:
-        db.rollback()
-        raise
+        return nuova_condivisione
 
-    return nuova_condivisione
+    except Exception:
+        if db.in_transaction():
+            db.rollback()
+        raise
 
 def accetta_invito(
         db: Session,
