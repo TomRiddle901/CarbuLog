@@ -1,4 +1,3 @@
-
 import pytest
 
 from datetime import date, datetime
@@ -684,6 +683,8 @@ def test_collaboratore_non_elimina_spesa_del_proprietario(db):
     )
 
     spesa_id = spesa.id_spesa
+
+    db.commit()  # Conferma i dati preparatori del test.
 
     with pytest.raises(HTTPException) as errore:
         elimina_spesa(
