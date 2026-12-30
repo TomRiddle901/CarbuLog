@@ -38,6 +38,27 @@ def _verifica_proprietario(
 
     return veicolo
 
+def _e_scaduta(
+        condivisione: Condivisione,
+        adesso: datetime
+) -> bool:
+    """Verifica se una condivisione ha superato il periodo previsto"""
+
+    if condivisione.stato == "IN_ATTESA":
+        return (
+            adesso >= condivisione.data_invito
+            + timedelta(days=GIORNI_SCADENZA_INVITO)
+        )
+
+    if condivisione.stato == "REVOCATA":
+        return (
+            condivisione.data_fine is not None
+            and adesso > condivisione.data_fine
+            + timedelta(days=GIORNI_RIPRISTINO)
+        )
+
+    return False
+
 def _elimina_se_scaduta(
         db: Session,
         condivisione: Condivisione,
