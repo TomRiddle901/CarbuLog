@@ -73,27 +73,6 @@ def _elimina_se_scaduta(
 
     return True
 
-def _pulisci_scadenze(
-        db: Session,
-        condivisioni: list[Condivisione],
-        adesso: datetime
-) -> list[Condivisione]:
-    """Rimuove le condivisioni scadute e restituisce quelle valide"""
-
-    valide = []
-    eliminate = False
-
-    for condivisione in condivisioni:
-        if _elimina_se_scaduta(db, condivisione, adesso):
-            eliminate = True
-        else:
-            valide.append(condivisione)
-
-    if eliminate:
-        db.commit()
-
-    return valide
-
 def get_condivisioni_veicolo(
         db: Session,
         veicolo_id: int,
