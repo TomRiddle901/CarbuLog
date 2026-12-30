@@ -1,4 +1,3 @@
-
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import HTTPException
@@ -100,6 +99,7 @@ def verifica_coerenza_chilometraggio(
         data_ora,
         rifornimento_id
     )
+
     successivo = rifornimento_repository.get_successivo(
         db,
         veicolo_id,
@@ -175,64 +175,63 @@ def calcola_prezzo_unitario(
 
 
 def crea_rifornimento(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int,
-        dati: RifornimentoCreate
+    db: Session,
+    veicolo_id: int,
+    utente_id: int,
+    dati: RifornimentoCreate
 ) -> Rifornimento:
-
-    # Acquisisce il lock sul veicolo
-    veicolo = veicolo_repository.get_by_id_for_update(
-        db,
-        veicolo_id
-    )
-
-    if veicolo is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Veicolo non trovato"
-        )
-
-    # Verifica i permessi dopo aver acquisito il lock
-    verifica_permesso_scrittura_veicolo(
-        db,
-        veicolo,
-        utente_id
-    )
-
-    # Verifica l'esistenza e l'associazione dell'alimentazione
-    alimentazione = verifica_alimentazione(
-        db,
-        veicolo_id,
-        dati.tipo_alimentazione
-    )
-
-    elettrica = alimentazione.unita_predefinita == "kWh"
-
-    # Le alimentazioni non elettriche richiedono la quantità
-    if not elettrica and dati.quantita is None:
-        raise HTTPException(
-            status_code=422,
-            detail="La quantità è obbligatoria per questa alimentazione"
-        )
-
-    # Il tipo di ricarica è ammesso solo per alimentazioni elettriche
-    if not elettrica and dati.tipo_ricarica is not None:
-        raise HTTPException(
-            status_code=422,
-            detail="Il tipo di ricarica è ammesso solo per alimentazioni elettriche"
-        )
-
-    # Se è presente la quantità, calcola il prezzo unitario
-    prezzo_unitario = dati.prezzo_unitario
-
-    if dati.quantita is not None:
-        prezzo_unitario = calcola_prezzo_unitario(
-            dati.importo_totale,
-            dati.quantita
-        )
-
     try:
+        # Acquisisce il lock sul veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # Verifica i permessi dopo aver acquisito il lock
+        verifica_permesso_scrittura_veicolo(
+            db,
+            veicolo,
+            utente_id
+        )
+
+        # Verifica l'esistenza e l'associazione dell'alimentazione
+        alimentazione = verifica_alimentazione(
+            db,
+            veicolo_id,
+            dati.tipo_alimentazione
+        )
+
+        elettrica = alimentazione.unita_predefinita == "kWh"
+
+        # Le alimentazioni non elettriche richiedono la quantità
+        if not elettrica and dati.quantita is None:
+            raise HTTPException(
+                status_code=422,
+                detail="La quantità è obbligatoria per questa alimentazione"
+            )
+
+        # Il tipo di ricarica è ammesso solo per alimentazioni elettriche
+        if not elettrica and dati.tipo_ricarica is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="Il tipo di ricarica è ammesso solo per alimentazioni elettriche"
+            )
+
+        # Se è presente la quantità, calcola il prezzo unitario
+        prezzo_unitario = dati.prezzo_unitario
+
+        if dati.quantita is not None:
+            prezzo_unitario = calcola_prezzo_unitario(
+                dati.importo_totale,
+                dati.quantita
+            )
+
         rifornimento = Rifornimento(
             veicolo_id=veicolo_id,
             created_by=utente_id,
@@ -280,40 +279,16 @@ def modifica_rifornimento(
     utente_id: int,
     dati: RifornimentoUpdate
 ) -> Rifornimento:
-    # Verifica l'accesso al veicolo di origine
-    verifica_accesso_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
+    try:
+        dati_modifica = dati.model_dump(exclude_unset=True)
 
-    rifornimento = rifornimento_repository.get_by_id(
-        db,
-        rifornimento_id
-    )
-
-    if rifornimento is None or rifornimento.veicolo_id != veicolo_id:
-        raise HTTPException(
-            status_code=404,
-            detail="Rifornimento non trovato"
+        # Determina il veicolo di destinazione
+        veicolo_destinazione_id = dati_modifica.get(
+            "veicolo_id",
+            veicolo_id
         )
 
-    dati_modifica = dati.model_dump(exclude_unset=True)
-
-    # Determina il veicolo di destinazione
-    veicolo_destinazione_id = dati_modifica.get(
-        "veicolo_id",
-        veicolo_id
-    )
-
-    # Determina l'alimentazione finale
-    alimentazione_id = dati_modifica.get(
-        "tipo_alimentazione",
-        rifornimento.tipo_alimentazione
-    )
-
-    try:
-        # Acquisisce i lock sui veicoli in ordine di ID
+        # Acquisisce i lock sui veicoli in ordine crescente di ID
         veicoli_bloccati = {}
 
         for id_veicolo in sorted({
@@ -333,7 +308,7 @@ def modifica_rifornimento(
 
             veicoli_bloccati[id_veicolo] = veicolo_bloccato
 
-        # Ricarica il rifornimento dopo aver acquisito i lock
+        # Recupera il rifornimento con una lettura corrente e bloccante
         rifornimento = rifornimento_repository.get_by_id_for_update(
             db,
             rifornimento_id
@@ -341,18 +316,18 @@ def modifica_rifornimento(
 
         if rifornimento is None:
             raise HTTPException(
-                status_code=409,
-                detail="Il rifornimento è stato modificato da un'altra operazione"
+                status_code=404,
+                detail="Rifornimento non trovato"
             )
 
+        # Verifica che il rifornimento appartenga ancora al veicolo di origine
         if rifornimento.veicolo_id != veicolo_id:
             raise HTTPException(
                 status_code=409,
                 detail="Il rifornimento è stato modificato da un'altra operazione"
             )
 
-        # Ricontrolla i permessi sul record aggiornato
-        # Verifica i permessi sul veicolo di origine
+        # Verifica i permessi sul veicolo di origine e sull'autore del record
         verifica_permesso_scrittura_veicolo(
             db,
             veicoli_bloccati[veicolo_id],
@@ -360,14 +335,15 @@ def modifica_rifornimento(
             rifornimento.created_by
         )
 
-        # Verifica i permessi sul veicolo di destinazione
-        verifica_permesso_scrittura_veicolo(
-            db,
-            veicoli_bloccati[veicolo_destinazione_id],
-            utente_id
-        )
+        # Se il rifornimento viene spostato, verifica anche il veicolo di destinazione
+        if veicolo_destinazione_id != veicolo_id:
+            verifica_permesso_scrittura_veicolo(
+                db,
+                veicoli_bloccati[veicolo_destinazione_id],
+                utente_id
+            )
 
-        # Determina l'alimentazione dopo aver recuperato i dati aggiornati
+        # Determina l'alimentazione finale
         alimentazione_id = dati_modifica.get(
             "tipo_alimentazione",
             rifornimento.tipo_alimentazione
@@ -509,16 +485,8 @@ def elimina_rifornimento(
     rifornimento_id: int,
     utente_id: int
 ) -> None:
-    # Verifica iniziale dell'accesso al veicolo
-    verifica_accesso_veicolo(
-        db,
-        veicolo_id,
-        utente_id
-    )
-
     try:
-        # Blocca il veicolo per coordinare l'eliminazione
-        # con creazioni e modifiche concorrenti
+        # Acquisisce il lock sul veicolo
         veicolo = veicolo_repository.get_by_id_for_update(
             db,
             veicolo_id
@@ -530,7 +498,7 @@ def elimina_rifornimento(
                 detail="Veicolo non trovato"
             )
 
-        # Recupera il rifornimento dopo aver acquisito il lock
+        # Recupera il rifornimento con una lettura corrente e bloccante
         rifornimento = rifornimento_repository.get_by_id_for_update(
             db,
             rifornimento_id
