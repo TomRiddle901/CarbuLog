@@ -697,6 +697,8 @@ def test_collaboratore_non_elimina_promemoria_altrui(db):
         proprietario.id_utente
     )
 
+    db.commit()
+
     with pytest.raises(HTTPException) as errore:
         elimina_promemoria(
             db,

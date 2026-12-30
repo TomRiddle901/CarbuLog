@@ -697,6 +697,8 @@ def test_collaboratore_non_elimina_manutenzione_altrui(db):
 
     manutenzione_id = manutenzione.id_manutenzione
 
+    db.commit()
+
     with pytest.raises(HTTPException) as errore:
         elimina_manutenzione(
             db,
@@ -721,6 +723,8 @@ def test_utente_senza_accesso_non_elimina_manutenzione(db):
     )
 
     manutenzione_id = manutenzione.id_manutenzione
+
+    db.commit()
 
     with pytest.raises(HTTPException) as errore:
         elimina_manutenzione(
