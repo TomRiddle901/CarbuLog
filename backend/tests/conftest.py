@@ -31,6 +31,7 @@ from app.models.sessione import Sessione
 def db():
     engine = create_engine(
         "sqlite://",
+        echo=True,
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
