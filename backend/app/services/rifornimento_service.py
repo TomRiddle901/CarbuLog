@@ -280,6 +280,22 @@ def modifica_rifornimento(
     dati: RifornimentoUpdate
 ) -> Rifornimento:
     try:
+        # Prima lettura non bloccante:
+        # verifichiamo che il rifornimento appartenga al veicolo richiesto.
+        rifornimento_iniziale = rifornimento_repository.get_by_id(
+            db,
+            rifornimento_id
+        )
+
+        if (
+            rifornimento_iniziale is None
+            or rifornimento_iniziale.veicolo_id != veicolo_id
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail="Rifornimento non trovato"
+            )
+
         dati_modifica = dati.model_dump(exclude_unset=True)
 
         # Determina il veicolo di destinazione
@@ -320,7 +336,8 @@ def modifica_rifornimento(
                 detail="Rifornimento non trovato"
             )
 
-        # Verifica che il rifornimento appartenga ancora al veicolo di origine
+        # Se il rifornimento è cambiato di veicolo dopo la lettura iniziale,
+        # significa che un'altra operazione lo ha spostato.
         if rifornimento.veicolo_id != veicolo_id:
             raise HTTPException(
                 status_code=409,
