@@ -116,7 +116,7 @@ def crea_spesa(
         # Verifica i permessi dopo aver acquisito il lock
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id
         )
 
@@ -188,7 +188,7 @@ def modifica_spesa(
         # Verifica i permessi sulla spesa aggiornata
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id,
             spesa.utente_id
         )
@@ -211,9 +211,6 @@ def modifica_spesa(
 
         db.commit()
         db.refresh(spesa)
-
-    except HTTPException:
-        raise
 
     except Exception:
         db.rollback()
@@ -261,7 +258,7 @@ def elimina_spesa(
         # Verifica i permessi sulla spesa aggiornata
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id,
             spesa.utente_id
         )
@@ -269,9 +266,6 @@ def elimina_spesa(
         spesa_repository.delete(db, spesa)
 
         db.commit()
-
-    except HTTPException:
-        raise
 
     except Exception:
         db.rollback()

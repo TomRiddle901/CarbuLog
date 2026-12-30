@@ -116,7 +116,7 @@ def crea_manutenzione(
         # Verifica i permessi dopo aver acquisito il lock
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id
         )
 
@@ -136,9 +136,6 @@ def crea_manutenzione(
 
         db.commit()
         db.refresh(nuova_manutenzione)
-
-    except HTTPException:
-        raise
 
     except Exception:
         db.rollback()
@@ -192,7 +189,7 @@ def modifica_manutenzione(
         # Verifica i permessi sulla manutenzione aggiornata
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id,
             manutenzione.utente_id
         )
@@ -211,9 +208,6 @@ def modifica_manutenzione(
 
         db.commit()
         db.refresh(manutenzione)
-
-    except HTTPException:
-        raise
 
     except Exception:
         db.rollback()
@@ -266,7 +260,7 @@ def elimina_manutenzione(
         # Verifica i permessi sulla manutenzione aggiornata
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id,
             manutenzione.utente_id
         )
@@ -277,9 +271,6 @@ def elimina_manutenzione(
         )
 
         db.commit()
-
-    except HTTPException:
-        raise
 
     except Exception:
         db.rollback()

@@ -196,7 +196,7 @@ def crea_rifornimento(
     # Verifica i permessi dopo aver acquisito il lock
     verifica_permesso_scrittura_veicolo(
         db,
-        veicolo_id,
+        veicolo,
         utente_id
     )
 
@@ -314,6 +314,9 @@ def modifica_rifornimento(
 
     try:
         # Acquisisce i lock sui veicoli in ordine di ID
+        # Acquisisce i lock sui veicoli in ordine di ID
+        veicoli_bloccati = {}
+
         for id_veicolo in sorted({
             veicolo_id,
             veicolo_destinazione_id
@@ -329,10 +332,18 @@ def modifica_rifornimento(
                     detail="Veicolo non trovato"
                 )
 
+            veicoli_bloccati[id_veicolo] = veicolo_bloccato
+
+            if veicolo_bloccato is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Veicolo non trovato"
+                )
+
         # Ricontrolla i permessi dopo l'acquisizione dei lock
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_destinazione_id,
+            veicoli_bloccati[veicolo_destinazione_id],
             utente_id
         )
 
@@ -361,7 +372,7 @@ def modifica_rifornimento(
         # Verifica i permessi sul veicolo di origine
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicoli_bloccati[veicolo_id],
             utente_id,
             rifornimento.created_by
         )
@@ -369,7 +380,7 @@ def modifica_rifornimento(
         # Verifica i permessi sul veicolo di destinazione
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_destinazione_id,
+            veicoli_bloccati[veicolo_destinazione_id],
             utente_id
         )
 
@@ -560,7 +571,7 @@ def elimina_rifornimento(
         # Verifica i permessi di eliminazione sul rifornimento
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id,
             rifornimento.created_by
         )

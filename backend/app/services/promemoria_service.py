@@ -125,7 +125,7 @@ def crea_promemoria(
         # Verifica i permessi dopo aver acquisito il lock
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id
         )
 
@@ -147,9 +147,6 @@ def crea_promemoria(
 
         db.commit()
         db.refresh(nuovo_promemoria)
-
-    except HTTPException:
-        raise
 
     except Exception:
         db.rollback()
@@ -203,7 +200,7 @@ def modifica_promemoria(
         # Verifica i permessi usando l'autore aggiornato
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id,
             promemoria.utente_id
         )
@@ -234,9 +231,6 @@ def modifica_promemoria(
 
         db.commit()
         db.refresh(promemoria)
-
-    except HTTPException:
-        raise
 
     except Exception:
         db.rollback()
@@ -289,7 +283,7 @@ def elimina_promemoria(
         # Il collaboratore soltanto quelli creati da lui.
         verifica_permesso_scrittura_veicolo(
             db,
-            veicolo_id,
+            veicolo,
             utente_id,
             promemoria.utente_id
         )
@@ -300,9 +294,6 @@ def elimina_promemoria(
         )
 
         db.commit()
-
-    except HTTPException:
-        raise
 
     except Exception:
         db.rollback()

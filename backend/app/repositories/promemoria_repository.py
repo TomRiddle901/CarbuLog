@@ -33,7 +33,7 @@ def create(db: Session, dati: dict) -> Promemoria:
     promemoria = Promemoria(**dati)
 
     db.add(promemoria)
-    db.commit()
+    db.flush()
     db.refresh(promemoria)
 
     return promemoria

@@ -1,18 +1,16 @@
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
 from app.models.veicolo import Veicolo
-from app.models.condivisione import Condivisione
 from app.repositories import condivisione_repository
 
 
 def verifica_permesso_scrittura_veicolo(
-        db: Session,
-        veicolo_id: int,
-        utente_id: int,
-        record_autore_id: int | None = None
-) -> Veicolo:
+    db: Session,
+    veicolo: Veicolo,
+    utente_id: int,
+    record_autore_id: int | None = None
+) -> None:
     """
     Verifica i permessi di scrittura su un veicolo.
 
@@ -26,31 +24,16 @@ def verifica_permesso_scrittura_veicolo(
         Può soltanto visualizzare.
     """
 
-    veicolo = db.scalar(
-        select(Veicolo).where(
-            Veicolo.id_veicolo == veicolo_id
-        )
-    )
-
-    if veicolo is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Veicolo non trovato"
-        )
-
     # Il proprietario può eseguire qualsiasi operazione
     if veicolo.proprietario_id == utente_id:
-        return veicolo
+        return
 
-    # Lettura corrente con FOR UPDATE:
-    # impedisce di utilizzare una condivisione modificata
-    # da un'altra transazione senza averne verificato
-    # lo stato aggiornato.
+    # Lettura corrente con FOR UPDATE
     condivisione = (
         condivisione_repository.get_by_utente_veicolo_for_update(
             db,
             utente_id,
-            veicolo_id
+            veicolo.id_veicolo
         )
     )
 
@@ -79,5 +62,3 @@ def verifica_permesso_scrittura_veicolo(
             status_code=403,
             detail="Non puoi modificare questo record"
         )
-
-    return veicolo
