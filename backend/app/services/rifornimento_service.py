@@ -314,7 +314,6 @@ def modifica_rifornimento(
 
     try:
         # Acquisisce i lock sui veicoli in ordine di ID
-        # Acquisisce i lock sui veicoli in ordine di ID
         veicoli_bloccati = {}
 
         for id_veicolo in sorted({
@@ -333,19 +332,6 @@ def modifica_rifornimento(
                 )
 
             veicoli_bloccati[id_veicolo] = veicolo_bloccato
-
-            if veicolo_bloccato is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Veicolo non trovato"
-                )
-
-        # Ricontrolla i permessi dopo l'acquisizione dei lock
-        verifica_permesso_scrittura_veicolo(
-            db,
-            veicoli_bloccati[veicolo_destinazione_id],
-            utente_id
-        )
 
         # Ricarica il rifornimento dopo aver acquisito i lock
         rifornimento = rifornimento_repository.get_by_id_for_update(
@@ -545,7 +531,7 @@ def elimina_rifornimento(
             )
 
         # Recupera il rifornimento dopo aver acquisito il lock
-        rifornimento = rifornimento_repository.get_by_id(
+        rifornimento = rifornimento_repository.get_by_id_for_update(
             db,
             rifornimento_id
         )
@@ -555,9 +541,6 @@ def elimina_rifornimento(
                 status_code=404,
                 detail="Rifornimento non trovato"
             )
-
-        # Aggiorna i dati dell'istanza dalla base dati
-        db.refresh(rifornimento)
 
         if rifornimento.veicolo_id != veicolo_id:
             raise HTTPException(
