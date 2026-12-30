@@ -64,27 +64,14 @@ def _elimina_se_scaduta(
         condivisione: Condivisione,
         adesso: datetime
 ) -> bool:
-    """Elimina una condivisione se ha superato il periodo previsto"""
+    """Elimina una condivisione se è scaduta"""
 
-    if condivisione.stato == "IN_ATTESA":
-        scaduta = (
-            adesso >= condivisione.data_invito
-            + timedelta(days=GIORNI_SCADENZA_INVITO)
-        )
+    if not _e_scaduta(condivisione, adesso):
+        return False
 
-    elif condivisione.stato == "REVOCATA":
-        scaduta = (
-            condivisione.data_fine is not None and adesso > condivisione.data_fine
-            + timedelta(days=GIORNI_RIPRISTINO)
-        )
-    else:
-        scaduta = False
+    condivisione_repository.delete(db, condivisione)
 
-    if scaduta:
-        condivisione_repository.delete(db, condivisione)
-        return True
-
-    return False
+    return True
 
 def _pulisci_scadenze(
         db: Session,
