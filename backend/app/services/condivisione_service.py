@@ -291,10 +291,18 @@ def accetta_invito(
             db.rollback()
         raise
 
-def annulla_invito(db: Session, condivisione_id: int, utente_id: int) -> None:
+def annulla_invito(
+        db: Session,
+        condivisione_id: int,
+        utente_id: int
+) -> None:
     """Permette al proprietario di annullare un invito in attesa"""
 
-    condivisione = condivisione_repository.get_by_id(db, condivisione_id)
+    # 1. Recupera la condivisione per conoscere il veicolo
+    condivisione = condivisione_repository.get_by_id(
+        db,
+        condivisione_id
+    )
 
     if condivisione is None:
         raise HTTPException(
@@ -302,21 +310,62 @@ def annulla_invito(db: Session, condivisione_id: int, utente_id: int) -> None:
             detail="Condivisione non trovata"
         )
 
-    _verifica_proprietario(db, condivisione.veicolo_id, utente_id)
-
-    if condivisione.stato != "IN_ATTESA":
-        raise HTTPException(
-            status_code=409,
-            detail="È possibile annullare solamente un invito in attesa"
-        )
+    veicolo_id = condivisione.veicolo_id
 
     try:
+        # 2. Acquisisce il lock del veicolo
+        veicolo = veicolo_repository.get_by_id_for_update(
+            db,
+            veicolo_id
+        )
+
+        if veicolo is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Veicolo non trovato"
+            )
+
+        # 3. Verifica il proprietario
+        if veicolo.proprietario_id != utente_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo il proprietario può gestire le condivisioni"
+            )
+
+        # 4. Recupera nuovamente la condivisione con lock
+        condivisione = condivisione_repository.get_by_id_for_update(
+            db,
+            condivisione_id
+        )
+
+        if condivisione is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Condivisione non trovata"
+            )
+
+        # 5. Verifica che appartenga ancora allo stesso veicolo
+        if condivisione.veicolo_id != veicolo_id:
+            raise HTTPException(
+                status_code=409,
+                detail="La condivisione è stata modificata"
+            )
+
+        # 6. Verifica lo stato
+        if condivisione.stato != "IN_ATTESA":
+            raise HTTPException(
+                status_code=409,
+                detail="È possibile annullare solamente un invito in attesa"
+            )
+
+        # 7. Elimina l'invito
         condivisione_repository.delete(db, condivisione)
+
         db.commit()
 
-
     except Exception:
-        db.rollback()
+        if db.in_transaction():
+            db.rollback()
         raise
 
 def revoca_condivisione(
