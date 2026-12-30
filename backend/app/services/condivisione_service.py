@@ -304,6 +304,7 @@ def annulla_invito(
     )
 
     if condivisione is None:
+        db.rollback()
         raise HTTPException(
             status_code=404,
             detail="Condivisione non trovata"
