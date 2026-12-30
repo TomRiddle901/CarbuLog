@@ -51,10 +51,14 @@ def db():
 
     Base.metadata.create_all(bind=engine)
 
+    connection = engine.connect()
+    transaction = connection.begin()
+
     TestingSessionLocal = sessionmaker(
-        bind=engine,
+        bind=connection,
         autoflush=False,
-        autocommit=False
+        autocommit=False,
+        join_transaction_mode="create_savepoint"
     )
 
     session = TestingSessionLocal()
@@ -63,6 +67,8 @@ def db():
         yield session
     finally:
         session.close()
+        transaction.rollback()
+        connection.close()
         engine.dispose()
 
 
