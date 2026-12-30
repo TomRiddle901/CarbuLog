@@ -22,6 +22,7 @@ from app.models.spesa import Spesa
 
 from app.schemas.spesa import SpesaCreate, SpesaUpdate
 
+
 # Helper per la creazione dei dati di test
 
 def crea_utente(db, nome, email):
@@ -93,6 +94,7 @@ def inserisci_spesa_id(db, veicolo_id, utente_id, categoria_id, importo):
 
     return spesa
 
+
 # Test verifica accesso al veicolo
 
 def test_accesso_proprietario(db):
@@ -142,6 +144,7 @@ def test_accesso_negato_senza_condivisione(db):
         )
 
     assert errore.value.status_code == 404
+
 
 # Test verifica categorie
 
@@ -207,6 +210,7 @@ def test_categoria_inesistente(db):
         )
 
     assert errore.value.status_code == 404
+
 
 # Test visualizzazione spese
 
@@ -294,6 +298,7 @@ def test_utente_senza_accesso_non_visualizza_spese(db):
         )
 
     assert errore.value.status_code == 404
+
 
 # Test creazione spese tramite service
 
@@ -441,6 +446,8 @@ def test_creazione_spesa_con_categoria_personalizzata_propria(db):
 
     assert risultato.categoria_id == categoria.id_categoria
 
+
+# Test modifica spese
 
 def test_proprietario_modifica_spesa_del_collaboratore(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -600,6 +607,8 @@ def test_utente_senza_accesso_non_modifica_spesa(db):
     assert spesa.importo == Decimal("50.00")
 
 
+# Test eliminazione spese
+
 def test_proprietario_elimina_spesa_del_collaboratore(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     collaboratore = crea_utente(db, "Luca", "luca@test.it")
@@ -661,6 +670,7 @@ def test_collaboratore_elimina_propria_spesa(db):
     assert risultato is None
     assert db.get(Spesa, spesa_id) is None
 
+
 def test_collaboratore_non_elimina_spesa_del_proprietario(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     collaboratore = crea_utente(db, "Luca", "luca@test.it")
@@ -684,7 +694,8 @@ def test_collaboratore_non_elimina_spesa_del_proprietario(db):
 
     spesa_id = spesa.id_spesa
 
-    db.commit()  # Conferma i dati preparatori del test.
+    # I dati preparatori devono sopravvivere al rollback del servizio.
+    db.commit()
 
     with pytest.raises(HTTPException) as errore:
         elimina_spesa(
@@ -696,6 +707,7 @@ def test_collaboratore_non_elimina_spesa_del_proprietario(db):
 
     assert errore.value.status_code == 403
     assert db.get(Spesa, spesa_id) is not None
+
 
 def test_utente_senza_accesso_non_elimina_spesa(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -714,6 +726,8 @@ def test_utente_senza_accesso_non_elimina_spesa(db):
 
     spesa_id = spesa.id_spesa
 
+    db.commit()
+
     with pytest.raises(HTTPException) as errore:
         elimina_spesa(
             db,
@@ -726,7 +740,6 @@ def test_utente_senza_accesso_non_elimina_spesa(db):
     assert db.get(Spesa, spesa_id) is not None
 
 
-
 def test_non_si_puo_eliminare_spesa_di_un_altro_veicolo(db):
     proprietario_a = crea_utente(db, "Mario", "mario@test.it")
     proprietario_b = crea_utente(db, "Luca", "luca@test.it")
@@ -746,36 +759,7 @@ def test_non_si_puo_eliminare_spesa_di_un_altro_veicolo(db):
 
     spesa_id = spesa.id_spesa
 
-    with pytest.raises(HTTPException) as errore:
-        elimina_spesa(
-            db,
-            veicolo_a.id_veicolo,
-            proprietario_a.id_utente,
-            spesa_id
-        )
-
-    assert errore.value.status_code == 404
-    assert db.get(Spesa, spesa_id) is not None
-
-
-def test_non_si_puo_eliminare_spesa_di_un_altro_veicolo(db):
-    proprietario_a = crea_utente(db, "Mario", "mario@test.it")
-    proprietario_b = crea_utente(db, "Luca", "luca@test.it")
-
-    veicolo_a = crea_veicolo(db, proprietario_a.id_utente)
-    veicolo_b = crea_veicolo(db, proprietario_b.id_utente)
-
-    categoria = crea_categoria(db, "Carburante")
-
-    spesa = inserisci_spesa_id(
-        db,
-        veicolo_b.id_veicolo,
-        proprietario_b.id_utente,
-        categoria.id_categoria,
-        "50.00"
-    )
-
-    spesa_id = spesa.id_spesa
+    db.commit()
 
     with pytest.raises(HTTPException) as errore:
         elimina_spesa(
@@ -787,6 +771,9 @@ def test_non_si_puo_eliminare_spesa_di_un_altro_veicolo(db):
 
     assert errore.value.status_code == 404
     assert db.get(Spesa, spesa_id) is not None
+
+
+# Test stati delle condivisioni
 
 def test_accesso_negato_condivisione_in_attesa(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -810,6 +797,7 @@ def test_accesso_negato_condivisione_in_attesa(db):
 
     assert errore.value.status_code == 404
 
+
 def test_accesso_negato_condivisione_revocata(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     collaboratore = crea_utente(db, "Luca", "luca@test.it")
@@ -832,6 +820,7 @@ def test_accesso_negato_condivisione_revocata(db):
 
     assert errore.value.status_code == 404
 
+
 def test_accesso_veicolo_inesistente(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
@@ -843,6 +832,9 @@ def test_accesso_veicolo_inesistente(db):
         )
 
     assert errore.value.status_code == 404
+
+
+# Test record inesistenti
 
 def test_modifica_spesa_inesistente(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -861,6 +853,7 @@ def test_modifica_spesa_inesistente(db):
 
     assert errore.value.status_code == 404
 
+
 def test_elimina_spesa_inesistente(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     veicolo = crea_veicolo(db, proprietario.id_utente)
@@ -874,6 +867,9 @@ def test_elimina_spesa_inesistente(db):
         )
 
     assert errore.value.status_code == 404
+
+
+# Test modifica parziale dei campi
 
 def test_modifica_descrizione_a_none(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -901,6 +897,7 @@ def test_modifica_descrizione_a_none(db):
     )
 
     assert spesa_modificata.descrizione is None
+
 
 def test_modifica_solo_importo(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -933,6 +930,7 @@ def test_modifica_solo_importo(db):
     assert spesa_modificata.data_spesa == data_originale
     assert spesa_modificata.descrizione == descrizione_originale
 
+
 def test_modifica_solo_data(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     veicolo = crea_veicolo(db, proprietario.id_utente)
@@ -964,6 +962,7 @@ def test_modifica_solo_data(db):
     assert spesa_modificata.data_spesa == nuova_data
     assert spesa_modificata.importo == importo_originale
     assert spesa_modificata.descrizione == descrizione_originale
+
 
 def test_modifica_solo_categoria(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -998,6 +997,9 @@ def test_modifica_solo_categoria(db):
     assert spesa_modificata.importo == importo_originale
     assert spesa_modificata.data_spesa == data_originale
 
+
+# Test categorie personalizzate durante la modifica
+
 def test_collaboratore_non_puo_cambiare_categoria_con_quella_di_un_altro_utente(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
     collaboratore = crea_utente(db, "Luca", "luca@test.it")
@@ -1027,6 +1029,9 @@ def test_collaboratore_non_puo_cambiare_categoria_con_quella_di_un_altro_utente(
 
     spesa_id = spesa.id_spesa
 
+    # Confermiamo i dati prima dell'operazione che deve fallire.
+    db.commit()
+
     dati = SpesaUpdate(categoria_id=categoria_altrui.id_categoria)
 
     with pytest.raises(HTTPException) as errore:
@@ -1041,7 +1046,9 @@ def test_collaboratore_non_puo_cambiare_categoria_con_quella_di_un_altro_utente(
     assert errore.value.status_code == 403
 
     spesa_verificata = db.get(Spesa, spesa_id)
+    assert spesa_verificata is not None
     assert spesa_verificata.categoria_id == categoria_originale.id_categoria
+
 
 def test_collaboratore_modifica_categoria_con_una_propria_categoria(db):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
@@ -1083,6 +1090,8 @@ def test_collaboratore_modifica_categoria_con_una_propria_categoria(db):
     assert spesa_modificata.categoria_id == categoria_propria.id_categoria
 
 
+# Test visualizzazione veicolo inesistente
+
 def test_visualizzazione_spese_veicolo_inesistente(db):
     utente = crea_utente(db, "Mario", "mario@test.it")
 
@@ -1095,6 +1104,8 @@ def test_visualizzazione_spese_veicolo_inesistente(db):
 
     assert errore.value.status_code == 404
 
+
+# Test rollback delle operazioni
 
 def test_rollback_creazione_spesa(db, monkeypatch):
     proprietario = crea_utente(db, "Mario", "mario@test.it")
