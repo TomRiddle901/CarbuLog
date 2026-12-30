@@ -447,7 +447,8 @@ def test_non_puo_ripristinare_condivisione_attiva(db, orologio):
 # --------------------------------------------------
 
 
-def test_elenco_ricevute_elimina_inviti_scaduti(db, orologio):
+
+def test_elenco_ricevute_esclude_inviti_scaduti(db, orologio):
     proprietario = crea_utente(db)
     destinatario = crea_utente(db, "collaboratore@example.com")
     altro_proprietario = crea_utente(db, "altro@example.com")
@@ -476,9 +477,12 @@ def test_elenco_ricevute_elimina_inviti_scaduti(db, orologio):
         destinatario.id_utente,
     )
 
+    # La lista deve contenere soltanto la condivisione valida.
     assert len(risultato) == 1
     assert risultato[0].id_condivisione == valida.id_condivisione
-    assert db.get(Condivisione, scaduta.id_condivisione) is None
+
+    # La GET non deve eliminare la condivisione scaduta dal database.
+    assert db.get(Condivisione, scaduta.id_condivisione) is not None
     
 # --------------------------------------------------
 # INTEGRITÀ DEI DATI STORICI
