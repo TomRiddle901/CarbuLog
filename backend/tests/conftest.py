@@ -37,6 +37,10 @@ def db():
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, record):
+        # Disabilita la gestione automatica delle transazioni
+        # da parte del driver SQLite.
+        connection.isolation_level = None
+
         connection.create_collation(
             "utf8mb4_uca1400_as_ci",
             lambda a, b: (
@@ -48,6 +52,11 @@ def db():
         cursor = connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
+
+    @event.listens_for(engine, "begin")
+    def begin_transaction(connection):
+        # Avvia esplicitamente una transazione SQLite.
+        connection.exec_driver_sql("BEGIN")
 
     Base.metadata.create_all(bind=engine)
 
