@@ -722,6 +722,9 @@ def test_utente_senza_accesso_non_elimina_promemoria(db):
         proprietario.id_utente
     )
 
+    # Conferma i dati preparatori prima di eseguire il servizio
+    db.commit()
+
     with pytest.raises(HTTPException) as errore:
         elimina_promemoria(
             db,
