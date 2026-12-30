@@ -73,6 +73,18 @@ def _elimina_se_scaduta(
 
     return True
 
+def _filtra_scadenze(
+        condivisioni: list[Condivisione],
+        adesso: datetime
+) -> list[Condivisione]:
+    """Esclude le condivisioni scadute senza modificare il database"""
+
+    return [
+        condivisione
+        for condivisione in condivisioni
+        if not _e_scaduta(condivisione, adesso)
+    ]
+
 def get_condivisioni_veicolo(
         db: Session,
         veicolo_id: int,
@@ -83,7 +95,7 @@ def get_condivisioni_veicolo(
 
     condivisioni = condivisione_repository.get_by_veicolo(db, veicolo_id)
 
-    return _pulisci_scadenze(db, condivisioni, _utc_now())
+    return _filtra_scadenze(condivisioni, _utc_now())
 
 def get_condivisioni_ricevute(
         db: Session,
@@ -92,7 +104,7 @@ def get_condivisioni_ricevute(
     """Restituisce le condivisioni ricevute da un utente"""
     condivisioni = condivisione_repository.get_by_utente(db, utente_id)
 
-    return _pulisci_scadenze(db, condivisioni, _utc_now())
+    return _filtra_scadenze(condivisioni, _utc_now())
 
 def invita_utente(
         db: Session,
