@@ -4,17 +4,19 @@
 
 Il backend di CarbuLog e il database MariaDB vengono eseguiti tramite Docker e Docker Compose.
 
-Questa scelta permette di isolare i servizi, gestire le rispettive dipendenze e mantenere un ambiente di sviluppo riproducibile, separando la configurazione locale da quella destinata alla produzione.
+Questa scelta permette di isolare i servizi, gestire le rispettive dipendenze e mantenere un ambiente di sviluppo riproducibile, separando la configurazione principale da quella destinata allo sviluppo locale.
 
-La configurazione comprende due container:
+La configurazione comprende due servizi:
 
 - `carbulog-backend`: esegue l'applicazione FastAPI.
 - `carbulog-database`: esegue il database MariaDB.
 
 Il progetto utilizza due file Docker Compose:
 
-- `docker-compose.yml`: configurazione principale, utilizzabile sia in sviluppo sia in produzione.
+- `docker-compose.yml`: configurazione principale dei servizi.
 - `docker-compose.override.yml`: configurazione aggiuntiva caricata automaticamente durante lo sviluppo locale.
+
+La configurazione principale costituisce la base per l'esecuzione dei servizi. Per un utilizzo effettivo in produzione sono comunque necessarie ulteriori verifiche e misure di sicurezza.
 
 ## 2. Docker Compose
 
@@ -24,7 +26,7 @@ I file di configurazione si trovano nella cartella:
 
 ### 2.1 Configurazione principale
 
-Il file `docker-compose.yml` definisce i servizi, le porte, le variabili d'ambiente e le dipendenze tra i container.
+Il file `docker-compose.yml` definisce i servizi, le porte, le variabili d'ambiente, i volumi e le dipendenze tra i container.
 
 La configurazione principale non monta direttamente il codice sorgente o i test dal computer host.
 
@@ -62,7 +64,7 @@ Configurazione principale:
 | Immagine | `mariadb:11.4` | Immagine del database |
 | Porta interna | `3306` | Porta utilizzata da MariaDB |
 | Riavvio | `unless-stopped` | Riavvio automatico |
-| Volume | `mariadb_data` | Persistenza dei dati |
+| Volume logico | `mariadb_data` | Persistenza dei dati |
 
 La porta 3306 non viene pubblicata direttamente sull'host: il database è raggiungibile dagli altri servizi attraverso la rete interna di Docker Compose.
 
@@ -106,7 +108,7 @@ La configurazione di sviluppo sostituisce inoltre il comando di avvio del contai
 
 In questo modo l'applicazione viene riavviata automaticamente quando vengono rilevate modifiche al codice.
 
-I test automatici sono disponibili esclusivamente nel container di sviluppo e non vengono copiati nell'immagine di produzione.
+I test automatici sono disponibili nel container di sviluppo attraverso il volume dedicato. Non vengono copiati nell'immagine costruita dal Dockerfile.
 
 ## 3. Dockerfile
 
@@ -136,7 +138,7 @@ Sono definite tre variabili:
 - `PYTHONUNBUFFERED=1`: rende immediata la visualizzazione dell'output di Python, facilitando la consultazione dei log.
 - `PYTHONPATH=/app`: aggiunge la directory `/app` ai percorsi di ricerca dei moduli Python.
 
-Quest'ultima impostazione permette a Python e pytest di individuare correttamente il package `app`.
+Quest'ultima impostazione permette a Python e Pytest di individuare correttamente il package `app`.
 
 ### 3.4 Installazione delle dipendenze
 
@@ -160,7 +162,7 @@ Il comando predefinito del Dockerfile avvia Uvicorn:
 
 L'opzione `--host 0.0.0.0` permette al server di ricevere connessioni dall'esterno del container.
 
-Il comando predefinito non utilizza `--reload`, in modo da essere adatto all'esecuzione in produzione.
+Il comando predefinito non utilizza `--reload`.
 
 Durante lo sviluppo, il comando viene sostituito dalla configurazione presente in `docker-compose.override.yml`, che abilita il riavvio automatico.
 
@@ -205,7 +207,7 @@ La modifica di `JWT_SECRET` invalida i token JWT firmati con il precedente segre
 
 ## 5. Connessione tra Backend e Database
 
-Il backend utilizza la variabile `DATABASE_URL`, costruita da Docker Compose utilizzando le variabili definite nel file `.env`.
+Il backend utilizza la variabile `DATABASE_URL`, fornita attraverso la configurazione Docker Compose utilizzando le variabili definite nell'ambiente.
 
 La stringa di connessione segue questo formato:
 
@@ -226,7 +228,7 @@ Il backend non deve utilizzare `localhost` per collegarsi a MariaDB, perché i d
 
 ## 6. Persistenza dei dati
 
-Il database utilizza un volume Docker denominato:
+Il database utilizza un volume Docker dichiarato nella configurazione Compose con il nome logico:
 
 `mariadb_data`
 
@@ -235,6 +237,10 @@ Il volume viene montato nella directory:
 `/var/lib/mysql`
 
 Questa configurazione permette di conservare i dati anche quando i container vengono arrestati, eliminati o ricreati.
+
+Docker Compose può aggiungere automaticamente il nome del progetto al nome del volume. Ad esempio, con un progetto denominato `backend`, il volume effettivo può essere:
+
+`backend_mariadb_data`
 
 La persistenza del volume non sostituisce un sistema di backup: i dati devono essere comunque protetti attraverso procedure dedicate.
 
@@ -259,6 +265,8 @@ Attualmente esclude:
 - `tests/`
 
 La cartella `tests/` viene esclusa dall'immagine perché i test sono disponibili tramite il volume aggiuntivo della configurazione di sviluppo.
+
+L'esclusione dal contesto di build non impedisce il montaggio della cartella attraverso un volume Docker.
 
 La cartella `migrations/` non deve essere esclusa dal contesto di build, perché viene copiata nell'immagine Docker ed è necessaria per l'esecuzione di Alembic.
 
@@ -296,17 +304,19 @@ Arresto dei servizi:
 
 ### 8.2 Test automatici
 
-I test vengono eseguiti all'interno del container backend:
+I test ordinari vengono eseguiti all'interno del container backend:
 
 `sudo docker compose exec backend pytest -v`
 
 La configurazione di sviluppo rende disponibile la cartella `tests/` all'interno del container.
 
-Il percorso `/app` è già configurato tramite `PYTHONPATH`, quindi non è necessario specificarlo manualmente durante l'esecuzione di pytest.
+Il percorso `/app` è già configurato tramite `PYTHONPATH`, quindi non è necessario specificarlo manualmente durante l'esecuzione di Pytest.
 
-### 8.3 Produzione
+Gli script presenti in `integration_tests/` sono invece test autonomi e devono essere eseguiti separatamente, predisponendo il database `carbulog_test`.
 
-Per utilizzare esclusivamente la configurazione principale, senza caricare automaticamente l'override di sviluppo, bisogna specificare esplicitamente il file Compose:
+### 8.3 Utilizzo della configurazione principale senza override
+
+Per avviare i servizi utilizzando esclusivamente la configurazione principale, senza caricare automaticamente l'override di sviluppo, bisogna specificare esplicitamente il file Compose:
 
 `sudo docker compose -f docker-compose.yml up -d --build`
 
@@ -317,7 +327,9 @@ In questo modo:
 - Uvicorn utilizza il comando predefinito del Dockerfile, senza `--reload`.
 - Il backend utilizza il codice incluso nell'immagine Docker.
 
-Anche gli altri comandi destinati alla gestione dell'ambiente di produzione devono utilizzare esplicitamente `-f docker-compose.yml`, per evitare di caricare l'override locale.
+Anche gli altri comandi destinati alla gestione di questo ambiente devono utilizzare esplicitamente `-f docker-compose.yml`, per evitare di caricare l'override locale.
+
+Questa modalità utilizza la configurazione principale, ma non costituisce da sola una configurazione di produzione completa.
 
 ### 8.4 Attenzione alla persistenza
 
@@ -366,4 +378,4 @@ Il documento deve essere aggiornato quando cambiano:
 - Le modalità di esecuzione in sviluppo e produzione.
 - Le procedure di build, test e distribuzione.
 
-**Stato del documento:** aggiornamento – 22 dicembre 2026
+**Stato del documento:** aggiornato al 31 dicembre 2026.
